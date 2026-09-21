@@ -1,6 +1,6 @@
 """Display webcam hand landmarks for the GestureControl prototype.
 
-This milestone verifies camera access and MediaPipe tracking only. It does not
+This milestone adds timed gesture activation to hand tracking. It does not
 send mouse or keyboard events.
 """
 
@@ -12,6 +12,8 @@ from pathlib import Path
 
 import cv2
 import mediapipe as mp
+
+from activation import ActivationState, classify_pose
 
 
 WINDOW_NAME = "GestureControl - Hand Tracking"
@@ -30,6 +32,7 @@ def open_camera() -> cv2.VideoCapture:
 
 
 def main() -> int:
+    activation = ActivationState()
     if not MODEL_PATH.is_file():
         print("Missing hand_landmarker.task. Follow the model download step in README.md.", file=sys.stderr)
         return 1
@@ -80,6 +83,11 @@ def main() -> int:
                 )
 
                 hand_detected = bool(results.hand_landmarks)
+                pose = (
+                    classify_pose(results.hand_world_landmarks[0])
+                    if hand_detected else None
+                )
+                activation.update(pose, hand_detected, time.monotonic())
 
                 if results.hand_landmarks:
                     for landmarks in results.hand_landmarks:
@@ -91,8 +99,16 @@ def main() -> int:
                             drawing_styles.get_default_hand_connections_style(),
                         )
 
-                status = "Hand detected" if hand_detected else "Show one hand"
-                color = (80, 200, 120) if hand_detected else (80, 80, 230)
+                status = "ACTIVE" if activation.active else "INACTIVE"
+                color = (80, 200, 120) if activation.active else (80, 80, 230)
+                instruction = (
+                    "Hold a fist for 1 second to deactivate"
+                    if activation.active else "Hold an open palm for 1 second to activate"
+                )
+                if not hand_detected:
+                    instruction = "Show one hand - control inactive"
+                elif activation.progress > 0:
+                    instruction += f" ({activation.progress:.0%})"
 
                 cv2.putText(
                     frame,
@@ -106,7 +122,7 @@ def main() -> int:
                 )
                 cv2.putText(
                     frame,
-                    "Press Esc or Q to quit",
+                    instruction,
                     (24, 78),
                     cv2.FONT_HERSHEY_SIMPLEX,
                     0.7,
@@ -115,12 +131,19 @@ def main() -> int:
                     cv2.LINE_AA,
                 )
 
+                cv2.putText(
+                    frame, "Esc / Q: deactivate and quit", (24, 110),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (230, 230, 230), 2, cv2.LINE_AA,
+                )
+
                 cv2.imshow(WINDOW_NAME, frame)
                 key = cv2.waitKey(1) & 0xFF
 
                 if key in (27, ord("q")):
+                    activation.deactivate()
                     break
     finally:
+        activation.deactivate()
         camera.release()
         cv2.destroyAllWindows()
 

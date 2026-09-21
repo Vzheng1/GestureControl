@@ -60,6 +60,20 @@ This implementation uses MediaPipe's Hand Landmarker Tasks API; the older
 Install only `opencv-contrib-python`, as MediaPipe requires it and both OpenCV
 packages provide the same `cv2` module.
 
+## Activation controls
+
+The application starts **INACTIVE**. Hold an open palm with all fingers extended
+and your thumb spread for one continuous second to switch to **ACTIVE**. Hold
+a closed fist for one second to deactivate. The camera overlay shows the current
+state, the next gesture, and hold progress. Changing pose resets the timer.
+
+Losing hand tracking immediately deactivates control. A gap longer than 0.25
+seconds between tracking updates also resets activation. Esc or Q deactivates
+and quits. Activation currently changes only the application state; it does not
+move the cursor or send mouse/keyboard events.
+
+Run the activation tests with `.venv/bin/python -m unittest -v test_activation`.
+
 ## macOS permissions
 
 The application will require:
@@ -80,4 +94,5 @@ These permissions can be managed under **System Settings > Privacy & Security**.
 
 ## Status
 
-Webcam capture and hand-landmark visualization. Mouse and keyboard control are not yet implemented.
+Webcam capture, hand-landmark visualization, and timed gesture activation.
+Mouse and keyboard control are not yet implemented.
