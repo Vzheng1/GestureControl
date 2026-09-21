@@ -10,7 +10,7 @@ GestureControl is a CSE 518 prototype that uses a MacBook's built-in camera to t
 | Deactivate | Hold a closed fist for one second | Disable gesture control |
 | Move cursor | Extend and move the index finger | Move the pointer |
 | Normal click | Briefly pinch the index finger and thumb | Left-click |
-| Right-click | Briefly pinch the middle finger and thumb | Right-click |
+| Right-click | Briefly pinch the index and middle fingers together against the thumb | Right-click |
 | Vertical scroll | Extend two fingers and move up or down | Scroll vertically |
 | Horizontal scroll | Extend two fingers and move left or right | Scroll horizontally |
 | Click and select | Hold an index-thumb pinch while moving | Click and drag |
@@ -93,6 +93,25 @@ fail-safe on the next movement attempt and exits the application.
 
 Run all tests with `.venv/bin/python -m unittest discover -v`.
 
+## Left and right clicks
+
+While ACTIVE, briefly pinch your thumb and index fingertip for a left click,
+or pinch both your index and middle fingertips against your thumb together for
+a right click. For left-click, keep the middle fingertip away from the thumb.
+A thumb–middle pinch alone does not click. Clicks occur at the current
+cursor position; movement pauses while either fingertip is near the thumb.
+
+Pinches must remain stable for 100 ms. Separate both fingertips from the thumb
+for at least 80 ms before the first click and between clicks. Holding a pinch
+produces only one click, with a 300 ms cooldown between clicks. A fist never
+clicks. Tracking loss or a stalled frame clears pending clicks and requires
+a fresh release. The overlay briefly shows which button clicked.
+
+Pinch distances use palm length as the scale (close: 0.25, release: 0.40).
+These thresholds may need adjustment for individual hands or camera angles.
+The corner fail-safe also applies to clicks. Esc/Q requires camera-window focus;
+clicking another application can move keyboard focus away from that window.
+
 ## macOS permissions
 
 The application will require:
@@ -114,5 +133,5 @@ These permissions can be managed under **System Settings > Privacy & Security**.
 ## Status
 
 Webcam capture, hand-landmark visualization, timed gesture activation, and
-smoothed cursor movement. Clicking, dragging, scrolling, and event logging
+smoothed cursor movement, and left/right pinch clicks. Dragging, scrolling, and event logging
 are not yet implemented.

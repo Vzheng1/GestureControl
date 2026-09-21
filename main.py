@@ -1,6 +1,7 @@
 """Display webcam hand landmarks for the GestureControl prototype.
 
 An active pointing gesture moves the cursor with time-based smoothing.
+Thumb + index pinches left-click; thumb + index + middle pinches right-click.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import mediapipe as mp
 
 from activation import ActivationState, classify_pose
 from cursor import CursorController
+from clicks import ClickController
 
 
 WINDOW_NAME = "GestureControl - Hand Tracking"
@@ -40,6 +42,9 @@ def main() -> int:
     pyautogui.PAUSE = 0
     pyautogui.FAILSAFE = True
     cursor = CursorController(pyautogui)
+    clicks = ClickController(pyautogui)
+    click_feedback = ""
+    feedback_until = 0.0
     activation = ActivationState()
     if not MODEL_PATH.is_file():
         print("Missing hand_landmarker.task. Follow the model download step in README.md.", file=sys.stderr)
@@ -95,17 +100,26 @@ def main() -> int:
                     classify_pose(results.hand_world_landmarks[0])
                     if hand_detected else None
                 )
-                activation.update(pose, hand_detected, time.monotonic())
+                now = time.monotonic()
+                activation.update(pose, hand_detected, now)
                 try:
-                    moving = cursor.update(
+                    clicked = clicks.update(
                         activation.active, pose,
+                        results.hand_world_landmarks[0] if hand_detected else None, now,
+                    )
+                    if clicked:
+                        click_feedback = f"{clicked.capitalize()} click"
+                        feedback_until = now + 0.7
+                    moving = cursor.update(
+                        activation.active and not clicks.blocks_movement, pose,
                         results.hand_landmarks[0][8] if hand_detected else None,
-                        time.monotonic(),
+                        now,
                     )
                 except pyautogui.FailSafeException:
                     activation.deactivate()
                     cursor.reset()
-                    print("Cursor fail-safe triggered. Deactivated and exiting.", file=sys.stderr)
+                    clicks.reset()
+                    print("Mouse fail-safe triggered. Deactivated and exiting.", file=sys.stderr)
                     break
 
                 if results.hand_landmarks:
@@ -121,6 +135,8 @@ def main() -> int:
                 status = "ACTIVE" if activation.active else "INACTIVE"
                 if moving:
                     status += " - Moving cursor"
+                if activation.active and now < feedback_until:
+                    status += f" - {click_feedback}"
                 color = (80, 200, 120) if activation.active else (80, 80, 230)
                 instruction = (
                     "Point to move; hold a fist for 1 second to deactivate"
@@ -157,6 +173,10 @@ def main() -> int:
                     cv2.FONT_HERSHEY_SIMPLEX, 0.7, (230, 230, 230), 2, cv2.LINE_AA,
                 )
 
+                cv2.putText(
+                    frame, "Pinch thumb + index: left / thumb + index + middle: right", (24, 142),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (230, 230, 230), 2, cv2.LINE_AA,
+                )
                 cv2.imshow(WINDOW_NAME, frame)
                 key = cv2.waitKey(1) & 0xFF
 
@@ -166,6 +186,7 @@ def main() -> int:
     finally:
         activation.deactivate()
         cursor.reset()
+        clicks.reset()
         camera.release()
         cv2.destroyAllWindows()
 
