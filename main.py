@@ -1,7 +1,6 @@
 """Display webcam hand landmarks for the GestureControl prototype.
 
-This milestone adds timed gesture activation to hand tracking. It does not
-send mouse or keyboard events.
+An active pointing gesture moves the cursor with time-based smoothing.
 """
 
 from __future__ import annotations
@@ -14,6 +13,7 @@ import cv2
 import mediapipe as mp
 
 from activation import ActivationState, classify_pose
+from cursor import CursorController
 
 
 WINDOW_NAME = "GestureControl - Hand Tracking"
@@ -32,6 +32,14 @@ def open_camera() -> cv2.VideoCapture:
 
 
 def main() -> int:
+    try:
+        import pyautogui
+    except ImportError:
+        print("Install cursor dependencies: .venv/bin/python -m pip install -r requirements.txt", file=sys.stderr)
+        return 1
+    pyautogui.PAUSE = 0
+    pyautogui.FAILSAFE = True
+    cursor = CursorController(pyautogui)
     activation = ActivationState()
     if not MODEL_PATH.is_file():
         print("Missing hand_landmarker.task. Follow the model download step in README.md.", file=sys.stderr)
@@ -88,6 +96,17 @@ def main() -> int:
                     if hand_detected else None
                 )
                 activation.update(pose, hand_detected, time.monotonic())
+                try:
+                    moving = cursor.update(
+                        activation.active, pose,
+                        results.hand_landmarks[0][8] if hand_detected else None,
+                        time.monotonic(),
+                    )
+                except pyautogui.FailSafeException:
+                    activation.deactivate()
+                    cursor.reset()
+                    print("Cursor fail-safe triggered. Deactivated and exiting.", file=sys.stderr)
+                    break
 
                 if results.hand_landmarks:
                     for landmarks in results.hand_landmarks:
@@ -100,9 +119,11 @@ def main() -> int:
                         )
 
                 status = "ACTIVE" if activation.active else "INACTIVE"
+                if moving:
+                    status += " - Moving cursor"
                 color = (80, 200, 120) if activation.active else (80, 80, 230)
                 instruction = (
-                    "Hold a fist for 1 second to deactivate"
+                    "Point to move; hold a fist for 1 second to deactivate"
                     if activation.active else "Hold an open palm for 1 second to activate"
                 )
                 if not hand_detected:
@@ -144,6 +165,7 @@ def main() -> int:
                     break
     finally:
         activation.deactivate()
+        cursor.reset()
         camera.release()
         cv2.destroyAllWindows()
 

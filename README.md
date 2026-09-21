@@ -69,10 +69,29 @@ state, the next gesture, and hold progress. Changing pose resets the timer.
 
 Losing hand tracking immediately deactivates control. A gap longer than 0.25
 seconds between tracking updates also resets activation. Esc or Q deactivates
-and quits. Activation currently changes only the application state; it does not
-move the cursor or send mouse/keyboard events.
+and quits while the camera window has focus.
 
 Run the activation tests with `.venv/bin/python -m unittest -v test_activation`.
+
+## Cursor movement
+
+Install updated dependencies with `.venv/bin/python -m pip install -r requirements.txt`.
+After activating, extend your index finger and curl your middle, ring, and little
+fingers to move the cursor. Other poses pause movement immediately, including
+the fist used for deactivation. The thumb position does not affect pointing.
+
+The central 70% of the mirrored camera image maps to the primary display,
+with a one-pixel screen inset. Exponential smoothing uses elapsed time with an
+80 ms time constant to reduce jitter. Movement resumes from the current mouse
+position after a pause. The overlay indicates when the cursor is moving.
+
+Enable Accessibility permission for the terminal or IDE running the application
+under **System Settings > Privacy & Security > Accessibility**. Camera permission
+is also required. If permission is missing, tracking may work without cursor movement.
+Moving the mouse manually to a primary-screen corner triggers PyAutoGUI's
+fail-safe on the next movement attempt and exits the application.
+
+Run all tests with `.venv/bin/python -m unittest discover -v`.
 
 ## macOS permissions
 
@@ -94,5 +113,6 @@ These permissions can be managed under **System Settings > Privacy & Security**.
 
 ## Status
 
-Webcam capture, hand-landmark visualization, and timed gesture activation.
-Mouse and keyboard control are not yet implemented.
+Webcam capture, hand-landmark visualization, timed gesture activation, and
+smoothed cursor movement. Clicking, dragging, scrolling, and event logging
+are not yet implemented.

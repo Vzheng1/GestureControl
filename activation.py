@@ -5,7 +5,7 @@ from math import dist
 
 
 def classify_pose(landmarks) -> str | None:
-    """Recognize a straight open hand or curled fist from 21 world landmarks.
+    """Recognize an open palm, fist, or pointing pose from 21 world landmarks.
 
     Relative distances avoid assumptions about handedness or image orientation.
     Ambiguous and partially extended hands intentionally produce no pose.
@@ -35,6 +35,8 @@ def classify_pose(landmarks) -> str | None:
         return "open_palm"
     if all(curled):
         return "fist"
+    if extended[0] and all(curled[1:]):
+        return "pointing"
     return None
 
 
