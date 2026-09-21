@@ -38,6 +38,28 @@ All processing is intended to run locally. The prototype does not require a paid
 8. Add calibration and interaction logging.
 9. Evaluate task time, success rate, false activations, corrective actions, workload, and usability.
 
+## Run hand tracking
+
+Use Python 3.13 and run these commands from the project directory:
+
+```sh
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+curl -L --fail -o hand_landmarker.task https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+python main.py
+```
+
+The model download is required only once. Tracking runs locally afterward.
+For an existing installation, run `source .venv/bin/activate` before
+`python main.py`, or use `.venv/bin/python main.py` directly. In your IDE,
+select `.venv/bin/python` as the Python interpreter. Press Esc or Q to quit.
+
+This implementation uses MediaPipe's Hand Landmarker Tasks API; the older
+`mp.solutions.hands` API is unavailable in the installed MediaPipe version.
+Install only `opencv-contrib-python`, as MediaPipe requires it and both OpenCV
+packages provide the same `cv2` module.
+
 ## macOS permissions
 
 The application will require:
@@ -58,4 +80,4 @@ These permissions can be managed under **System Settings > Privacy & Security**.
 
 ## Status
 
-Initial project planning and repository setup.
+Webcam capture and hand-landmark visualization. Mouse and keyboard control are not yet implemented.

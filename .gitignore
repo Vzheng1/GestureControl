@@ -4,6 +4,7 @@ __pycache__/
 .venv/
 venv/
 gesture-env/
+hand_landmarker.task
 
 # macOS
 .DS_Store

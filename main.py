@@ -7,12 +7,15 @@ send mouse or keyboard events.
 from __future__ import annotations
 
 import sys
+import time
+from pathlib import Path
 
 import cv2
 import mediapipe as mp
 
 
 WINDOW_NAME = "GestureControl - Hand Tracking"
+MODEL_PATH = Path(__file__).resolve().with_name("hand_landmarker.task")
 
 
 def open_camera() -> cv2.VideoCapture:
@@ -27,6 +30,10 @@ def open_camera() -> cv2.VideoCapture:
 
 
 def main() -> int:
+    if not MODEL_PATH.is_file():
+        print("Missing hand_landmarker.task. Follow the model download step in README.md.", file=sys.stderr)
+        return 1
+
     camera = open_camera()
 
     if not camera.isOpened():
@@ -40,18 +47,21 @@ def main() -> int:
     camera.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
     camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
 
-    mp_hands = mp.solutions.hands
-    drawing = mp.solutions.drawing_utils
-    drawing_styles = mp.solutions.drawing_styles
+    vision = mp.tasks.vision
+    drawing = vision.drawing_utils
+    drawing_styles = vision.drawing_styles
 
     try:
-        with mp_hands.Hands(
-            static_image_mode=False,
-            max_num_hands=1,
-            model_complexity=1,
-            min_detection_confidence=0.6,
+        options = vision.HandLandmarkerOptions(
+            base_options=mp.tasks.BaseOptions(model_asset_path=str(MODEL_PATH)),
+            running_mode=vision.RunningMode.VIDEO,
+            num_hands=1,
+            min_hand_detection_confidence=0.6,
+            min_hand_presence_confidence=0.6,
             min_tracking_confidence=0.6,
-        ) as hands:
+        )
+        last_timestamp_ms = -1
+        with vision.HandLandmarker.create_from_options(options) as hands:
             while True:
                 success, frame = camera.read()
                 if not success:
@@ -62,16 +72,21 @@ def main() -> int:
                 frame = cv2.flip(frame, 1)
                 rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                 rgb_frame.flags.writeable = False
-                results = hands.process(rgb_frame)
+                timestamp_ms = max(time.monotonic_ns() // 1_000_000, last_timestamp_ms + 1)
+                last_timestamp_ms = timestamp_ms
+                results = hands.detect_for_video(
+                    mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame),
+                    timestamp_ms,
+                )
 
-                hand_detected = bool(results.multi_hand_landmarks)
+                hand_detected = bool(results.hand_landmarks)
 
-                if results.multi_hand_landmarks:
-                    for landmarks in results.multi_hand_landmarks:
+                if results.hand_landmarks:
+                    for landmarks in results.hand_landmarks:
                         drawing.draw_landmarks(
                             frame,
                             landmarks,
-                            mp_hands.HAND_CONNECTIONS,
+                            vision.HandLandmarksConnections.HAND_CONNECTIONS,
                             drawing_styles.get_default_hand_landmarks_style(),
                             drawing_styles.get_default_hand_connections_style(),
                         )
