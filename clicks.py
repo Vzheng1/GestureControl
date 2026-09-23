@@ -50,6 +50,12 @@ class ClickController:
             finally:
                 self.backend.FAILSAFE = failsafe
 
+    @property
+    def drag_progress(self):
+        if self._candidate != "left" or self._started is None or self._last_time is None:
+            return 0.0
+        return min(1.0, max(0.0, (self._last_time - self._started) / self.DRAG_SECONDS))
+
     def update(self, active, pose, landmarks, now):
         distances = pinch_distances(landmarks)
         if not active or distances is None or not isfinite(now):

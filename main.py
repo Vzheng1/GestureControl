@@ -18,6 +18,7 @@ from activation import ActivationState, classify_pose
 from cursor import CursorController
 from clicks import ClickController
 from scrolling import ScrollController
+from event_log import EventLog, LoggedMouse
 
 
 WINDOW_NAME = "GestureControl - Hand Tracking"
@@ -70,6 +71,12 @@ def main() -> int:
     drawing = vision.drawing_utils
     drawing_styles = vision.drawing_styles
 
+    log = EventLog(Path(__file__).resolve().parent / "logs")
+    mouse = LoggedMouse(pyautogui, log)
+    cursor.backend = clicks.backend = scrolling.backend = mouse
+    exit_reason = "normal"
+    print(f"Event log: {log.path}" if log.enabled else "Event logging unavailable")
+
     try:
         options = vision.HandLandmarkerOptions(
             base_options=mp.tasks.BaseOptions(model_asset_path=str(MODEL_PATH)),
@@ -84,6 +91,8 @@ def main() -> int:
             while True:
                 success, frame = camera.read()
                 if not success:
+                    exit_reason = "camera_read_failed"
+                    log.emit("error", reason=exit_reason)
                     print("Camera frame could not be read.", file=sys.stderr)
                     break
 
@@ -105,6 +114,9 @@ def main() -> int:
                 )
                 now = time.monotonic()
                 activation.update(pose, hand_detected, now)
+                log.changed("tracking", hand_detected)
+                log.changed("pose", pose)
+                log.changed("activation", activation.active)
                 try:
                     clicked = clicks.update(
                         activation.active, pose,
@@ -129,6 +141,8 @@ def main() -> int:
                         scroll_point, now,
                     )
                 except pyautogui.FailSafeException:
+                    exit_reason = "failsafe"
+                    log.emit("failsafe")
                     activation.deactivate()
                     cursor.reset()
                     clicks.reset()
@@ -145,6 +159,11 @@ def main() -> int:
                             drawing_styles.get_default_hand_connections_style(),
                         )
 
+                mode = ("dragging" if clicks.dragging else "moving" if moving
+                        else f"scroll_{scrolling.axis}" if scrolling.axis else "idle")
+                log.changed("mode", mode)
+                # A solid panel keeps state and instructions readable over video.
+                cv2.rectangle(frame, (10, 10), (min(frame.shape[1] - 10, 1050), 278), (25, 25, 25), -1)
                 status = "ACTIVE" if activation.active else "INACTIVE"
                 if clicks.dragging:
                     status += " - DRAGGING"
@@ -152,6 +171,8 @@ def main() -> int:
                     status += " - Moving cursor"
                 elif scrolling.axis:
                     status += f" - Scroll {scrolling.axis}"
+                elif clicks.drag_progress:
+                    status += f" - Hold to drag {clicks.drag_progress:.0%}"
                 if activation.active and now < feedback_until:
                     status += f" - {click_feedback}"
                 color = (80, 200, 120) if activation.active else (80, 80, 230)
@@ -202,12 +223,23 @@ def main() -> int:
                     frame, "Extend index + middle: scroll; lower fingers to change axis", (24, 202),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (230, 230, 230), 2, cv2.LINE_AA,
                 )
+                feedback = f"Pose: {(pose or 'unrecognized').replace('_', ' ')} | Logging: {'ON' if log.enabled else 'OFF'}"
+                cv2.putText(frame, feedback, (24, 232), cv2.FONT_HERSHEY_SIMPLEX,
+                            0.6, (230, 230, 230), 2, cv2.LINE_AA)
+                cv2.rectangle(frame, (24, 249), (324, 261), (70, 70, 70), -1)
+                progress = max(activation.progress, clicks.drag_progress)
+                cv2.rectangle(frame, (24, 249), (24 + int(300 * progress), 261), color, -1)
                 cv2.imshow(WINDOW_NAME, frame)
                 key = cv2.waitKey(1) & 0xFF
 
                 if key in (27, ord("q")):
+                    exit_reason = "keyboard_exit"
                     activation.deactivate()
                     break
+    except BaseException as error:
+        exit_reason = type(error).__name__
+        log.emit("error", reason=exit_reason, message=str(error))
+        raise
     finally:
         activation.deactivate()
         cursor.reset()
@@ -215,8 +247,12 @@ def main() -> int:
         try:
             clicks.reset()
         finally:
-            camera.release()
-            cv2.destroyAllWindows()
+            log.changed("activation", False)
+            log.close(exit_reason)
+            try:
+                camera.release()
+            finally:
+                cv2.destroyAllWindows()
 
     return 0
 

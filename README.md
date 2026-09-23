@@ -143,6 +143,24 @@ displacement, stops when your hand stops, and is limited to eight wheel units
 per update. Pinches, dragging, tracking loss, and deactivation stop scrolling.
 Actual scroll distance depends on the target application.
 
+## Gesture feedback and event logs
+
+The camera panel shows activation state, recognized pose, cursor movement,
+dragging, locked scroll axis, recent clicks, and logging availability. The
+progress bar shows the activation/deactivation hold or the pending drag hold.
+
+Each run that opens the camera creates a local `logs/session-*.jsonl` file;
+the terminal prints its path. Each line is a JSON event with a UTC timestamp
+and elapsed session time. Events include activation, tracking and pose changes,
+interaction mode, clicks, mouse-button presses/releases, scroll axis/steps,
+sampled cursor positions (at most 10 per second), errors, and session exit reason.
+Mouse records indicate successful API dispatch, not confirmation that the
+target application acted on them. No camera frames or screenshots are recorded.
+
+Logs are excluded from Git and remain local. Delete old files in `logs/` when
+no longer needed. If writing fails, the terminal reports the error and the
+panel shows logging OFF; mouse control and button-release cleanup continue.
+
 ## macOS permissions
 
 The application will require:
@@ -164,4 +182,7 @@ These permissions can be managed under **System Settings > Privacy & Security**.
 ## Status
 
 Webcam capture, hand-landmark visualization, timed gesture activation, and
-smoothed cursor movement, left/right pinch clicks, and click-and-drag, and vertical/horizontal scrolling. Event logging is not yet implemented.
+smoothed cursor movement, left/right pinch clicks, click-and-drag,
+vertical/horizontal scrolling, gesture feedback, and local event logging are
+implemented. Live-camera usability testing and threshold calibration remain
+part of the evaluation plan.
