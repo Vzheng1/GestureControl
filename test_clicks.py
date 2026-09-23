@@ -15,6 +15,14 @@ def landmarks(left=0.8, right=0.8):
 class Mouse:
     def __init__(self):
         self.clicks = []
+        self.buttons = []
+        self.FAILSAFE = True
+
+    def mouseDown(self, button):
+        self.buttons.append("down")
+
+    def mouseUp(self, button):
+        self.buttons.append("up")
 
     def click(self, button):
         self.clicks.append(button)
@@ -35,9 +43,9 @@ class ClickTests(unittest.TestCase):
     def test_left_and_right_click_once_per_release(self):
         self.arm()
         self.update(0.1, left=0.1)
-        self.assertEqual(self.update(0.21, left=0.1), "left")
+        self.assertEqual(self.update(0.21), "left")
         for i in range(22, 80):
-            self.update(i / 100, left=0.1)
+            self.update(i / 100)
         self.assertEqual(self.mouse.clicks, ["left"])
         self.arm(0.8)
         self.update(0.9, left=0.1, right=0.1)
@@ -72,7 +80,7 @@ class ClickTests(unittest.TestCase):
     def test_hysteresis_and_release_debounce(self):
         self.arm()
         self.update(0.1, left=0.1)
-        self.update(0.21, left=0.1)
+        self.update(0.21)
         for t, distance in ((0.3, 0.3), (0.4, 0.2), (0.5, 0.5), (0.54, 0.1), (0.65, 0.1)):
             self.update(t, left=distance)
         self.assertEqual(self.mouse.clicks, ["left"])
@@ -91,7 +99,7 @@ class ClickTests(unittest.TestCase):
     def test_cooldown_consumes_rapid_second_pinch(self):
         self.arm()
         self.update(0.1, left=0.1)
-        self.update(0.21, left=0.1)
+        self.update(0.21)
         self.arm(0.22)
         self.update(0.32, left=0.1, right=0.1)
         self.update(0.43, left=0.1, right=0.1)
@@ -114,6 +122,68 @@ class ClickTests(unittest.TestCase):
         self.assertIsNone(pinch_distances([]))
         points[4].x = float("nan")
         self.assertIsNone(pinch_distances(points))
+
+    def start_drag(self):
+        self.arm()
+        for t in (0.1, 0.2, 0.3, 0.4, 0.5, 0.61):
+            self.update(t, left=0.1)
+        self.assertTrue(self.controller.dragging)
+        self.assertEqual(self.mouse.buttons, ["down"])
+        self.assertEqual(self.mouse.clicks, [])
+
+    def test_drag_holds_through_jitter_and_releases_once(self):
+        self.start_drag()
+        self.update(0.7, left=0.3)
+        self.assertTrue(self.controller.dragging)
+        self.assertEqual(self.update(0.8), "drag_end")
+        self.controller.reset()
+        self.assertEqual(self.mouse.buttons, ["down", "up"])
+        self.assertEqual(self.mouse.clicks, [])
+
+    def test_all_drag_cancellation_paths_release(self):
+        for reason in ("inactive", "lost", "stall", "fist", "right", "reset"):
+            with self.subTest(reason=reason):
+                self.setUp()
+                self.start_drag()
+                if reason == "inactive":
+                    self.update(0.7, left=0.1, active=False)
+                elif reason == "lost":
+                    self.controller.update(True, None, None, 0.7)
+                elif reason == "stall":
+                    self.update(1, left=0.1)
+                elif reason == "fist":
+                    self.update(0.7, left=0.1, pose="fist")
+                elif reason == "right":
+                    self.update(0.7, left=0.1, right=0.1)
+                else:
+                    self.controller.reset()
+                self.assertFalse(self.controller.dragging)
+                self.assertEqual(self.mouse.buttons, ["down", "up"])
+                self.assertEqual(self.mouse.clicks, [])
+                self.assertTrue(self.mouse.FAILSAFE)
+
+    def test_release_bypasses_failsafe_only_for_mouse_up(self):
+        self.start_drag()
+        def release(button):
+            self.assertFalse(self.mouse.FAILSAFE)
+            self.mouse.buttons.append("up")
+        self.mouse.mouseUp = release
+        self.controller.reset()
+        self.assertTrue(self.mouse.FAILSAFE)
+
+    def test_drag_motion_uses_drag_events_without_repressing(self):
+        from cursor import CursorController
+        from test_cursor import Mouse as CursorMouse
+        mouse = CursorMouse()
+        drags = []
+        mouse.dragTo = lambda x, y, **kwargs: drags.append((x, y, kwargs))
+        cursor = CursorController(mouse)
+        tip = SimpleNamespace(x=0.8, y=0.8)
+        cursor.update(True, None, tip, 0, dragging=True)
+        cursor.update(True, None, tip, 0.1, dragging=True)
+        self.assertEqual(len(drags), 1)
+        self.assertFalse(drags[0][2]["mouseDownUp"])
+        self.assertEqual(mouse.moves, [])
 
 
 if __name__ == "__main__":

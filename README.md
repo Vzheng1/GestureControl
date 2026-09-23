@@ -101,9 +101,11 @@ a right click. For left-click, keep the middle fingertip away from the thumb.
 A thumb–middle pinch alone does not click. Clicks occur at the current
 cursor position; movement pauses while either fingertip is near the thumb.
 
-Pinches must remain stable for 100 ms. Separate both fingertips from the thumb
+Brief left pinches click on release after 100–500 ms; right pinches click after
+100 ms. Separate both fingertips from the thumb
 for at least 80 ms before the first click and between clicks. Holding a pinch
-produces only one click, with a 300 ms cooldown between clicks. A fist never
+starts a drag for the left gesture and produces only one click for the right
+gesture, with a 300 ms cooldown between clicks. A fist never
 clicks. Tracking loss or a stalled frame clears pending clicks and requires
 a fresh release. The overlay briefly shows which button clicked.
 
@@ -111,6 +113,21 @@ Pinch distances use palm length as the scale (close: 0.25, release: 0.40).
 These thresholds may need adjustment for individual hands or camera angles.
 The corner fail-safe also applies to clicks. Esc/Q requires camera-window focus;
 clicking another application can move keyboard focus away from that window.
+
+## Click and drag
+
+While ACTIVE, position the pointer, then hold a thumb–index pinch with the
+middle finger away from the thumb for 0.5 seconds. The overlay shows DRAGGING.
+Move your pinched hand to drag using the same smoothed index-tip mapping.
+Separate thumb and index to release the left mouse button and drop the item.
+A brief pinch still left-clicks on release; starting a drag does not send an
+extra click first. The thumb–index–middle right-click gesture is unchanged.
+
+Tracking loss, a frame gap over 0.25 seconds, deactivation, a fist, adding the
+middle finger to the pinch, or application exit releases the held button.
+Release both fingertips before starting another gesture. The corner fail-safe
+also releases the button before exiting. Esc/Q works when the camera window
+has keyboard focus.
 
 ## macOS permissions
 
@@ -133,5 +150,5 @@ These permissions can be managed under **System Settings > Privacy & Security**.
 ## Status
 
 Webcam capture, hand-landmark visualization, timed gesture activation, and
-smoothed cursor movement, and left/right pinch clicks. Dragging, scrolling, and event logging
+smoothed cursor movement, left/right pinch clicks, and click-and-drag. Scrolling and event logging
 are not yet implemented.

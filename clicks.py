@@ -22,12 +22,15 @@ class ClickController:
     HOLD_SECONDS = 0.10
     RELEASE_SECONDS = 0.08
     COOLDOWN_SECONDS = 0.30
+    DRAG_SECONDS = 0.50
 
     def __init__(self, backend):
         self.backend = backend
+        self.dragging = False
         self.reset()
 
     def reset(self):
+        self.release_drag()
         self.blocks_movement = False
         self._armed = False
         self._candidate = None
@@ -35,6 +38,17 @@ class ClickController:
         self._release_started = None
         self._last_time = None
         self._last_click = float("-inf")
+
+    def release_drag(self):
+        if self.dragging:
+            # Release must work even when the pointer is in a fail-safe corner.
+            failsafe = getattr(self.backend, "FAILSAFE", True)
+            try:
+                self.backend.FAILSAFE = False
+                self.backend.mouseUp(button="left")
+                self.dragging = False
+            finally:
+                self.backend.FAILSAFE = failsafe
 
     def update(self, active, pose, landmarks, now):
         distances = pinch_distances(landmarks)
@@ -48,15 +62,30 @@ class ClickController:
         released = min(distances) >= self.RELEASE
         self.blocks_movement = not released
 
+        if self.dragging:
+            if index_distance >= self.RELEASE or middle_distance <= self.CLOSE or pose == "fist":
+                self.release_drag()
+                self._last_click = now
+                return "drag_end"
+            return None
+
         # A stable release is required after activation, tracking loss, and
         # every click. Hysteresis prevents noisy pinches from repeating.
         if released:
+            clicked = None
+            if (self._candidate == "left" and self._started is not None
+                    and self.HOLD_SECONDS <= now - self._started < self.DRAG_SECONDS
+                    and now - self._last_click >= self.COOLDOWN_SECONDS):
+                self.backend.click(button="left")
+                self._last_click = now
+                self._armed = False
+                clicked = "left"
             self._candidate = self._started = None
             if self._release_started is None:
                 self._release_started = now
             if now - self._release_started >= self.RELEASE_SECONDS:
                 self._armed = True
-            return None
+            return clicked
         self._release_started = None
         candidate = None
         if pose != "fist":
@@ -73,10 +102,17 @@ class ClickController:
             return None
         if now - self._started < self.HOLD_SECONDS:
             return None
+        if candidate == "left" and now - self._started < self.DRAG_SECONDS:
+            return None
         self._armed = False
         self._candidate = self._started = None
         if now - self._last_click < self.COOLDOWN_SECONDS:
             return None
+        if candidate == "left":
+            # Mark before dispatch so cleanup also runs if dispatch raises.
+            self.dragging = True
+            self.backend.mouseDown(button="left")
+            return "drag_start"
         self.backend.click(button=candidate)
         self._last_click = now
         return candidate

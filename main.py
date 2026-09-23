@@ -2,6 +2,7 @@
 
 An active pointing gesture moves the cursor with time-based smoothing.
 Thumb + index pinches left-click; thumb + index + middle pinches right-click.
+Holding a thumb + index pinch starts a drag; releasing it drops the item.
 """
 
 from __future__ import annotations
@@ -108,12 +109,13 @@ def main() -> int:
                         results.hand_world_landmarks[0] if hand_detected else None, now,
                     )
                     if clicked:
-                        click_feedback = f"{clicked.capitalize()} click"
+                        click_feedback = {"drag_start": "Drag started", "drag_end": "Drag released"}.get(
+                            clicked, f"{clicked.capitalize()} click")
                         feedback_until = now + 0.7
                     moving = cursor.update(
-                        activation.active and not clicks.blocks_movement, pose,
+                        activation.active and (clicks.dragging or not clicks.blocks_movement), pose,
                         results.hand_landmarks[0][8] if hand_detected else None,
-                        now,
+                        now, dragging=clicks.dragging,
                     )
                 except pyautogui.FailSafeException:
                     activation.deactivate()
@@ -133,7 +135,9 @@ def main() -> int:
                         )
 
                 status = "ACTIVE" if activation.active else "INACTIVE"
-                if moving:
+                if clicks.dragging:
+                    status += " - DRAGGING"
+                elif moving:
                     status += " - Moving cursor"
                 if activation.active and now < feedback_until:
                     status += f" - {click_feedback}"
@@ -177,6 +181,10 @@ def main() -> int:
                     frame, "Pinch thumb + index: left / thumb + index + middle: right", (24, 142),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (230, 230, 230), 2, cv2.LINE_AA,
                 )
+                cv2.putText(
+                    frame, "Hold thumb + index 0.5s: drag; release to drop", (24, 172),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (230, 230, 230), 2, cv2.LINE_AA,
+                )
                 cv2.imshow(WINDOW_NAME, frame)
                 key = cv2.waitKey(1) & 0xFF
 
@@ -186,9 +194,11 @@ def main() -> int:
     finally:
         activation.deactivate()
         cursor.reset()
-        clicks.reset()
-        camera.release()
-        cv2.destroyAllWindows()
+        try:
+            clicks.reset()
+        finally:
+            camera.release()
+            cv2.destroyAllWindows()
 
     return 0
 
