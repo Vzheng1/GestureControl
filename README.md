@@ -129,6 +129,20 @@ Release both fingertips before starting another gesture. The corner fail-safe
 also releases the button before exiting. Esc/Q works when the camera window
 has keyboard focus.
 
+## Two-finger scrolling
+
+While ACTIVE, extend index and middle fingers, curl ring and little fingers,
+and keep the thumb away from both fingertips. Hold the pose for 120 ms, then
+move vertically or horizontally. Up/down scrolls up/down; left/right scrolls
+left/right. The first clear movement locks the axis until you lower your
+fingers or change pose. The cursor stays stationary during scrolling.
+
+A 2.5% camera-frame dead zone ignores small movement before axis selection.
+Diagonal movement waits for a clear dominant axis. Scroll output follows hand
+displacement, stops when your hand stops, and is limited to eight wheel units
+per update. Pinches, dragging, tracking loss, and deactivation stop scrolling.
+Actual scroll distance depends on the target application.
+
 ## macOS permissions
 
 The application will require:
@@ -150,5 +164,4 @@ These permissions can be managed under **System Settings > Privacy & Security**.
 ## Status
 
 Webcam capture, hand-landmark visualization, timed gesture activation, and
-smoothed cursor movement, left/right pinch clicks, and click-and-drag. Scrolling and event logging
-are not yet implemented.
+smoothed cursor movement, left/right pinch clicks, and click-and-drag, and vertical/horizontal scrolling. Event logging is not yet implemented.

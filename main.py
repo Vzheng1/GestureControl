@@ -17,6 +17,7 @@ import mediapipe as mp
 from activation import ActivationState, classify_pose
 from cursor import CursorController
 from clicks import ClickController
+from scrolling import ScrollController
 
 
 WINDOW_NAME = "GestureControl - Hand Tracking"
@@ -44,6 +45,7 @@ def main() -> int:
     pyautogui.FAILSAFE = True
     cursor = CursorController(pyautogui)
     clicks = ClickController(pyautogui)
+    scrolling = ScrollController(pyautogui)
     click_feedback = ""
     feedback_until = 0.0
     activation = ActivationState()
@@ -117,6 +119,15 @@ def main() -> int:
                         results.hand_landmarks[0][8] if hand_detected else None,
                         now, dragging=clicks.dragging,
                     )
+                    scroll_point = None
+                    if hand_detected:
+                        index, middle = results.hand_landmarks[0][8], results.hand_landmarks[0][12]
+                        scroll_point = ((index.x + middle.x) / 2, (index.y + middle.y) / 2)
+                    scrolled = scrolling.update(
+                        activation.active and pose == "two_fingers"
+                        and not clicks.dragging and not clicks.blocks_movement,
+                        scroll_point, now,
+                    )
                 except pyautogui.FailSafeException:
                     activation.deactivate()
                     cursor.reset()
@@ -139,6 +150,8 @@ def main() -> int:
                     status += " - DRAGGING"
                 elif moving:
                     status += " - Moving cursor"
+                elif scrolling.axis:
+                    status += f" - Scroll {scrolling.axis}"
                 if activation.active and now < feedback_until:
                     status += f" - {click_feedback}"
                 color = (80, 200, 120) if activation.active else (80, 80, 230)
@@ -185,6 +198,10 @@ def main() -> int:
                     frame, "Hold thumb + index 0.5s: drag; release to drop", (24, 172),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (230, 230, 230), 2, cv2.LINE_AA,
                 )
+                cv2.putText(
+                    frame, "Extend index + middle: scroll; lower fingers to change axis", (24, 202),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (230, 230, 230), 2, cv2.LINE_AA,
+                )
                 cv2.imshow(WINDOW_NAME, frame)
                 key = cv2.waitKey(1) & 0xFF
 
@@ -194,6 +211,7 @@ def main() -> int:
     finally:
         activation.deactivate()
         cursor.reset()
+        scrolling.reset()
         try:
             clicks.reset()
         finally:

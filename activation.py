@@ -37,6 +37,8 @@ def classify_pose(landmarks) -> str | None:
         return "fist"
     if extended[0] and all(curled[1:]):
         return "pointing"
+    if all(extended[:2]) and all(curled[2:]):
+        return "two_fingers"
     return None
 
 
