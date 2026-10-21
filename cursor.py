@@ -4,11 +4,15 @@ from math import exp, isfinite
 
 
 class CursorController:
-    def __init__(self, backend, margin=0.15, smoothing_seconds=0.08):
-        if not 0 <= margin < 0.5 or smoothing_seconds <= 0:
+    def __init__(self, backend, margin=0.15, smoothing_seconds=0.08, bounds=None):
+        if bounds is None:
+            bounds = (margin, margin, 1 - margin, 1 - margin)
+        left, top, right, bottom = bounds
+        if (not 0 <= left < right <= 1 or not 0 <= top < bottom <= 1
+                or smoothing_seconds <= 0):
             raise ValueError("Invalid cursor mapping or smoothing settings")
         self.backend = backend
-        self.margin = margin
+        self.bounds = bounds
         self.smoothing_seconds = smoothing_seconds
         self.reset()
 
@@ -25,12 +29,16 @@ class CursorController:
             self.reset()
             return False
         width, height = self.backend.size()
-        def map_axis(value, size):
-            fraction = min(1.0, max(0.0, (value - self.margin) / (1 - 2 * self.margin)))
-            # Stay one pixel inside the display so tracking cannot trigger
-            # PyAutoGUI's corner fail-safe by itself.
+        left, top, right, bottom = self.bounds
+
+        def map_axis(value, low, high, size):
+            fraction = min(1.0, max(0.0, (value - low) / (high - low)))
             return 1 + fraction * max(0, size - 3)
-        target = (map_axis(fingertip.x, width), map_axis(fingertip.y, height))
+
+        target = (
+            map_axis(fingertip.x, left, right, width),
+            map_axis(fingertip.y, top, bottom, height),
+        )
         if self._last_time is None or now - self._last_time > 0.25:
             self._position = tuple(self.backend.position())
             self._last_time = now

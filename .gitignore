@@ -5,6 +5,8 @@ __pycache__/
 venv/
 gesture-env/
 hand_landmarker.task
+calibration.json
+calibration.json.tmp
 logs/
 
 # macOS

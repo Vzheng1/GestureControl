@@ -7,6 +7,7 @@ Holding a thumb + index pinch starts a drag; releasing it drops the item.
 
 from __future__ import annotations
 
+import argparse
 import sys
 import time
 from pathlib import Path
@@ -19,10 +20,12 @@ from cursor import CursorController
 from clicks import ClickController
 from scrolling import ScrollController
 from event_log import EventLog, LoggedMouse
+from calibration import CalibrationSettings, run_guided_calibration
 
 
 WINDOW_NAME = "GestureControl - Hand Tracking"
 MODEL_PATH = Path(__file__).resolve().with_name("hand_landmarker.task")
+CALIBRATION_PATH = Path(__file__).resolve().with_name("calibration.json")
 
 
 def open_camera() -> cv2.VideoCapture:
@@ -36,7 +39,24 @@ def open_camera() -> cv2.VideoCapture:
     return camera
 
 
-def main() -> int:
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description="Webcam gesture control for macOS")
+    parser.add_argument(
+        "--calibrate", action="store_true",
+        help="run guided per-user calibration and save calibration.json",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv=None) -> int:
+    args = parse_args(argv)
+    if not MODEL_PATH.is_file():
+        print("Missing hand_landmarker.task. Follow the model download step in README.md.", file=sys.stderr)
+        return 1
+    if args.calibrate:
+        return 0 if run_guided_calibration(MODEL_PATH, CALIBRATION_PATH) else 1
+
+    settings = CalibrationSettings.load(CALIBRATION_PATH)
     try:
         import pyautogui
     except ImportError:
@@ -44,15 +64,22 @@ def main() -> int:
         return 1
     pyautogui.PAUSE = 0
     pyautogui.FAILSAFE = True
-    cursor = CursorController(pyautogui)
-    clicks = ClickController(pyautogui)
-    scrolling = ScrollController(pyautogui)
+    cursor = CursorController(
+        pyautogui,
+        bounds=(settings.cursor_left, settings.cursor_top,
+                settings.cursor_right, settings.cursor_bottom),
+        smoothing_seconds=settings.smoothing_seconds,
+    )
+    clicks = ClickController(
+        pyautogui, close=settings.pinch_close, release=settings.pinch_release
+    )
+    scrolling = ScrollController(
+        pyautogui, dead_zone=settings.scroll_dead_zone,
+        sensitivity=settings.scroll_sensitivity,
+    )
     click_feedback = ""
     feedback_until = 0.0
     activation = ActivationState()
-    if not MODEL_PATH.is_file():
-        print("Missing hand_landmarker.task. Follow the model download step in README.md.", file=sys.stderr)
-        return 1
 
     camera = open_camera()
 

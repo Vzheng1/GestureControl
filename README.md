@@ -60,6 +60,27 @@ This implementation uses MediaPipe's Hand Landmarker Tasks API; the older
 Install only `opencv-contrib-python`, as MediaPipe requires it and both OpenCV
 packages provide the same `cv2` module.
 
+## User calibration
+
+Run the guided calibration before the first study session or whenever the camera
+position, lighting, or user changes:
+
+```sh
+.venv/bin/python main.py --calibrate
+```
+
+The camera walks through five stages: comfortable cursor top-left, comfortable
+cursor bottom-right, released hand, left-click pinch, and right-click pinch.
+Press Space to collect 30 frames for each stage; Esc or Q cancels without
+replacing the existing settings. Successful calibration creates a local
+`calibration.json` containing cursor bounds and personalized pinch thresholds.
+The file is excluded from Git because it is specific to the user and setup.
+
+Normal runs load this file automatically. If it is missing, malformed, or unsafe,
+the application falls back to validated defaults. Re-run calibration for every
+study participant and keep the MacBook/camera position fixed during that person's
+trial.
+
 ## Activation controls
 
 The application starts **INACTIVE**. Hold an open palm with all fingers extended
@@ -181,8 +202,10 @@ These permissions can be managed under **System Settings > Privacy & Security**.
 
 ## Status
 
-Webcam capture, hand-landmark visualization, timed gesture activation, and
+Webcam capture, hand-landmark visualization, timed gesture activation,
 smoothed cursor movement, left/right pinch clicks, click-and-drag,
-vertical/horizontal scrolling, gesture feedback, and local event logging are
-implemented. Live-camera usability testing and threshold calibration remain
-part of the evaluation plan.
+vertical/horizontal scrolling, gesture feedback, local event logging, and a
+guided per-user calibration flow are implemented. Unit tests cover gesture
+controllers, logging, calibration persistence and derivation, invalid settings,
+and calibrated controller behavior. Live-camera usability and participant
+evaluation remain part of the study plan.

@@ -4,7 +4,6 @@ from math import dist, isfinite
 
 
 def pinch_distances(landmarks):
-    """Return thumb-to-index/middle distances in palm-length units."""
     if landmarks is None or len(landmarks) != 21:
         return None
     points = [(p.x, p.y, p.z) for p in landmarks]
@@ -17,15 +16,17 @@ def pinch_distances(landmarks):
 
 
 class ClickController:
-    CLOSE = 0.25
-    RELEASE = 0.40
     HOLD_SECONDS = 0.10
     RELEASE_SECONDS = 0.08
     COOLDOWN_SECONDS = 0.30
     DRAG_SECONDS = 0.50
 
-    def __init__(self, backend):
+    def __init__(self, backend, close=0.25, release=0.40):
+        if not 0 < close < release:
+            raise ValueError("Pinch thresholds must satisfy 0 < close < release")
         self.backend = backend
+        self.close = close
+        self.release = release
         self.dragging = False
         self.reset()
 
@@ -33,15 +34,11 @@ class ClickController:
         self.release_drag()
         self.blocks_movement = False
         self._armed = False
-        self._candidate = None
-        self._started = None
-        self._release_started = None
-        self._last_time = None
+        self._candidate = self._started = self._release_started = self._last_time = None
         self._last_click = float("-inf")
 
     def release_drag(self):
         if self.dragging:
-            # Release must work even when the pointer is in a fail-safe corner.
             failsafe = getattr(self.backend, "FAILSAFE", True)
             try:
                 self.backend.FAILSAFE = False
@@ -65,18 +62,14 @@ class ClickController:
             self.reset()
         self._last_time = now
         index_distance, middle_distance = distances
-        released = min(distances) >= self.RELEASE
+        released = min(distances) >= self.release
         self.blocks_movement = not released
-
         if self.dragging:
-            if index_distance >= self.RELEASE or middle_distance <= self.CLOSE or pose == "fist":
+            if index_distance >= self.release or middle_distance <= self.close or pose == "fist":
                 self.release_drag()
                 self._last_click = now
                 return "drag_end"
             return None
-
-        # A stable release is required after activation, tracking loss, and
-        # every click. Hysteresis prevents noisy pinches from repeating.
         if released:
             clicked = None
             if (self._candidate == "left" and self._started is not None
@@ -95,9 +88,9 @@ class ClickController:
         self._release_started = None
         candidate = None
         if pose != "fist":
-            if index_distance <= self.CLOSE and middle_distance <= self.CLOSE:
+            if index_distance <= self.close and middle_distance <= self.close:
                 candidate = "right"
-            elif index_distance <= self.CLOSE and middle_distance >= self.RELEASE:
+            elif index_distance <= self.close and middle_distance >= self.release:
                 candidate = "left"
         if candidate is None or not self._armed:
             self._candidate = self._started = None
@@ -115,7 +108,6 @@ class ClickController:
         if now - self._last_click < self.COOLDOWN_SECONDS:
             return None
         if candidate == "left":
-            # Mark before dispatch so cleanup also runs if dispatch raises.
             self.dragging = True
             self.backend.mouseDown(button="left")
             return "drag_start"
