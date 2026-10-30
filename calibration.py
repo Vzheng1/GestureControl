@@ -65,7 +65,7 @@ def _median_point(samples):
     return tuple(statistics.median(values) for values in zip(*samples))
 
 
-def derive_settings(cursor_top_left, cursor_bottom_right, released, left_pinches, right_pinches):
+def derive_settings(cursor_top_left, cursor_bottom_right, released, left_pinches):
     """Derive robust settings from normalized landmark samples.
 
     Cursor samples are (x, y). Pinch samples are normalized
@@ -75,9 +75,7 @@ def derive_settings(cursor_top_left, cursor_bottom_right, released, left_pinches
     right, bottom = _median_point(cursor_bottom_right)
     release_index, release_middle = _median_point(released)
     left_index, left_middle = _median_point(left_pinches)
-    right_index, right_middle = _median_point(right_pinches)
-
-    closed = max(left_index, right_index, right_middle)
+    closed = left_index
     open_distance = min(release_index, release_middle, left_middle)
     if open_distance - closed < 0.08:
         raise ValueError("Pinch and release samples are not distinct enough; recalibrate")
@@ -105,7 +103,6 @@ def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
         ("cursor_bottom_right", "Point at your comfortable BOTTOM-RIGHT, then press Space"),
         ("released", "Hold a relaxed OPEN hand, then press Space"),
         ("left_pinches", "Hold a THUMB + INDEX pinch, middle finger away; press Space"),
-        ("right_pinches", "Hold THUMB + INDEX + MIDDLE together; press Space"),
     ]
     samples = {name: [] for name, _ in stages}
     frames_per_stage = 30
@@ -182,3 +179,4 @@ def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
     finally:
         camera.release()
         cv2.destroyAllWindows()
+

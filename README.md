@@ -1,211 +1,185 @@
 # GestureControl
 
-GestureControl is a CSE 518 prototype that uses a MacBook's built-in camera to translate discrete hand gestures into common macOS navigation actions. The goal is to evaluate whether webcam-based gestures can serve as an alternative when a trackpad or mouse is inconvenient or difficult to use.
+GestureControl is a CSE 518 research prototype that uses a MacBook's built-in
+camera for a small set of touchless laptop navigation actions. The project asks
+whether webcam gestures can serve as a situational alternative to trackpad input
+when contact with the laptop is inconvenient.
 
-## Planned interactions
+The system runs locally and does not record or upload camera frames.
 
-| Interaction | Proposed gesture | macOS action |
+## Interaction set
+
+| Function | Gesture | macOS action |
 | --- | --- | --- |
-| Activate | Hold an open palm for one second | Enable gesture control |
-| Deactivate | Hold a closed fist for one second | Disable gesture control |
 | Move cursor | Extend and move the index finger | Move the pointer |
-| Normal click | Briefly pinch the index finger and thumb | Left-click |
-| Right-click | Briefly pinch the index and middle fingers together against the thumb | Right-click |
-| Vertical scroll | Extend two fingers and move up or down | Scroll vertically |
-| Horizontal scroll | Extend two fingers and move left or right | Scroll horizontally |
-| Click and select | Hold an index-thumb pinch while moving | Click and drag |
-| Finish selection | Release the pinch | Release the left mouse button |
+| Normal click | Brief thumb–index pinch | Left-click on release |
+| Right-click | Hold the same thumb–index pinch for 0.7 seconds | Open the context menu |
+| Vertical scroll | Extend index and middle fingers and move vertically | Scroll up or down |
+| Horizontal workspace swipe | Extend index, middle, and ring fingers and swipe horizontally | Switch macOS Spaces with Control+Left/Right |
 
-## Proposed stack
+Open-palm activation, fist deactivation, tracking-loss deactivation, Esc/Q, and
+PyAutoGUI's corner fail-safe are safety controls rather than evaluated
+navigation functions.
+
+The horizontal gesture switches macOS workspaces, desktops, or full-screen
+applications. It does not select individual application windows.
+
+## Technology
 
 - Python
 - OpenCV for webcam capture
-- MediaPipe for hand-landmark detection
-- NumPy for gesture calculations and smoothing
-- PyAutoGUI or macOS Quartz events for cursor and mouse control
+- MediaPipe Hand Landmarker for 21-point hand tracking
+- NumPy for MediaPipe compatibility
+- PyAutoGUI for macOS pointer, scrolling, click, and keyboard events
 
-All processing is intended to run locally. The prototype does not require a paid API, cloud service, or external camera.
+No paid API, server, cloud service, or external camera is required.
 
-## Development plan
+## Setup
 
-1. Capture and mirror the MacBook webcam feed.
-2. Detect and display hand landmarks.
-3. Add open-palm activation and fist deactivation.
-4. Map the index fingertip to smoothed cursor movement.
-5. Add left-click, right-click, and click-and-drag.
-6. Add vertical and horizontal scrolling with axis locking.
-7. Add confidence thresholds, cooldowns, and visible mode feedback.
-8. Add calibration and interaction logging.
-9. Evaluate task time, success rate, false activations, corrective actions, workload, and usability.
-
-## Run hand tracking
-
-Use Python 3.13 and run these commands from the project directory:
+Python 3.13 is supported by the pinned MediaPipe version.
 
 ```sh
+git clone https://github.com/Vzheng1/GestureControl.git
+cd GestureControl
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-curl -L --fail -o hand_landmarker.task https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
-python main.py
+curl -L --fail -o hand_landmarker.task \
+  https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
 ```
 
-The model download is required only once. Tracking runs locally afterward.
-For an existing installation, run `source .venv/bin/activate` before
-`python main.py`, or use `.venv/bin/python main.py` directly. In your IDE,
-select `.venv/bin/python` as the Python interpreter. Press Esc or Q to quit.
+Grant the terminal or IDE access under:
 
-This implementation uses MediaPipe's Hand Landmarker Tasks API; the older
-`mp.solutions.hands` API is unavailable in the installed MediaPipe version.
-Install only `opencv-contrib-python`, as MediaPipe requires it and both OpenCV
-packages provide the same `cv2` module.
+- **System Settings > Privacy & Security > Camera**
+- **System Settings > Privacy & Security > Accessibility**
+
+The model is downloaded once. Gesture recognition runs locally afterward.
 
 ## User calibration
 
-Run the guided calibration before the first study session or whenever the camera
-position, lighting, or user changes:
+Run calibration before a study session or when the user, camera position, or
+lighting changes:
 
 ```sh
 .venv/bin/python main.py --calibrate
 ```
 
-The camera walks through five stages: comfortable cursor top-left, comfortable
-cursor bottom-right, released hand, left-click pinch, and right-click pinch.
-Press Space to collect 30 frames for each stage; Esc or Q cancels without
-replacing the existing settings. Successful calibration creates a local
-`calibration.json` containing cursor bounds and personalized pinch thresholds.
-The file is excluded from Git because it is specific to the user and setup.
+The camera guides the user through four stages:
 
-Normal runs load this file automatically. If it is missing, malformed, or unsafe,
-the application falls back to validated defaults. Re-run calibration for every
-study participant and keep the MacBook/camera position fixed during that person's
-trial.
+1. Point at a comfortable top-left position.
+2. Point at a comfortable bottom-right position.
+3. Hold a relaxed open hand.
+4. Hold a thumb–index pinch while keeping the middle finger away.
 
-## Activation controls
+Press Space to collect 30 valid frames for each stage. Esc or Q cancels without
+replacing existing settings. Medians reduce landmark jitter. Pinch distances are
+normalized by palm length, and separate close/release thresholds provide
+hysteresis.
 
-The application starts **INACTIVE**. Hold an open palm with all fingers extended
-and your thumb spread for one continuous second to switch to **ACTIVE**. Hold
-a closed fist for one second to deactivate. The camera overlay shows the current
-state, the next gesture, and hold progress. Changing pose resets the timer.
+Successful calibration creates local `calibration.json`. The file is excluded
+from Git because it is specific to the user and physical setup. Missing,
+malformed, or unsafe settings fall back to validated defaults.
 
-Losing hand tracking immediately deactivates control. A gap longer than 0.25
-seconds between tracking updates also resets activation. Esc or Q deactivates
-and quits while the camera window has focus.
+## Run
 
-Run the activation tests with `.venv/bin/python -m unittest -v test_activation`.
+```sh
+source .venv/bin/activate
+python main.py
+```
 
-## Cursor movement
+### Safety activation
 
-Install updated dependencies with `.venv/bin/python -m pip install -r requirements.txt`.
-After activating, extend your index finger and curl your middle, ring, and little
-fingers to move the cursor. Other poses pause movement immediately, including
-the fist used for deactivation. The thumb position does not affect pointing.
+- Hold an open palm for one continuous second to activate.
+- Hold a fist for one second to deactivate.
+- Losing hand tracking immediately deactivates control.
+- Esc or Q deactivates and exits while the camera window has focus.
+- Moving the physical pointer into a primary-screen corner triggers PyAutoGUI's
+  fail-safe on the next generated action.
 
-The central 70% of the mirrored camera image maps to the primary display,
-with a one-pixel screen inset. Exponential smoothing uses elapsed time with an
-80 ms time constant to reduce jitter. Movement resumes from the current mouse
-position after a pause. The overlay indicates when the cursor is moving.
+### Cursor movement
 
-Enable Accessibility permission for the terminal or IDE running the application
-under **System Settings > Privacy & Security > Accessibility**. Camera permission
-is also required. If permission is missing, tracking may work without cursor movement.
-Moving the mouse manually to a primary-screen corner triggers PyAutoGUI's
-fail-safe on the next movement attempt and exits the application.
+Extend only the index finger. The calibrated camera region maps to the primary
+display with time-based smoothing. Other poses pause movement.
 
-Run all tests with `.venv/bin/python -m unittest discover -v`.
+### Left- and right-click
 
-## Left and right clicks
+Keep the middle fingertip away from the thumb and pinch the thumb and index:
 
-While ACTIVE, briefly pinch your thumb and index fingertip for a left click,
-or pinch both your index and middle fingertips against your thumb together for
-a right click. For left-click, keep the middle fingertip away from the thumb.
-A thumb–middle pinch alone does not click. Clicks occur at the current
-cursor position; movement pauses while either fingertip is near the thumb.
+- Release after 0.10–0.70 seconds for a left-click.
+- Continue holding to 0.70 seconds for one right-click.
 
-Brief left pinches click on release after 100–500 ms; right pinches click after
-100 ms. Separate both fingertips from the thumb
-for at least 80 ms before the first click and between clicks. Holding a pinch
-starts a drag for the left gesture and produces only one click for the right
-gesture, with a 300 ms cooldown between clicks. A fist never
-clicks. Tracking loss or a stalled frame clears pending clicks and requires
-a fresh release. The overlay briefly shows which button clicked.
+The feedback bar shows long-pinch progress. Releasing after a right-click does
+not also generate a left-click. A stable release and cooldown are required
+before the next click.
 
-Pinch distances use palm length as the scale (close: 0.25, release: 0.40).
-These thresholds may need adjustment for individual hands or camera angles.
-The corner fail-safe also applies to clicks. Esc/Q requires camera-window focus;
-clicking another application can move keyboard focus away from that window.
+### Vertical scrolling
 
-## Click and drag
+Extend the index and middle fingers, curl the ring and little fingers, and move
+vertically. A dead zone ignores jitter, and horizontal or diagonal movement does
+not create scrolling.
 
-While ACTIVE, position the pointer, then hold a thumb–index pinch with the
-middle finger away from the thumb for 0.5 seconds. The overlay shows DRAGGING.
-Move your pinched hand to drag using the same smoothed index-tip mapping.
-Separate thumb and index to release the left mouse button and drop the item.
-A brief pinch still left-clicks on release; starting a drag does not send an
-extra click first. The thumb–index–middle right-click gesture is unchanged.
+### Workspace swiping
 
-Tracking loss, a frame gap over 0.25 seconds, deactivation, a fist, adding the
-middle finger to the pinch, or application exit releases the held button.
-Release both fingertips before starting another gesture. The corner fail-safe
-also releases the button before exiting. Esc/Q works when the camera window
-has keyboard focus.
+Extend the index, middle, and ring fingers while curling the little finger.
+After a brief hold, swipe clearly left or right. One swipe sends one
+Control+Left/Right command. Lower or change the fingers before another swipe.
 
-## Two-finger scrolling
+Because the camera image is mirrored, a hand swipe left sends Control+Right so
+the visible workspace follows the hand movement.
 
-While ACTIVE, extend index and middle fingers, curl ring and little fingers,
-and keep the thumb away from both fingertips. Hold the pose for 120 ms, then
-move vertically or horizontally. Up/down scrolls up/down; left/right scrolls
-left/right. The first clear movement locks the axis until you lower your
-fingers or change pose. The cursor stays stationary during scrolling.
+## Feedback and event logs
 
-A 2.5% camera-frame dead zone ignores small movement before axis selection.
-Diagonal movement waits for a clear dominant axis. Scroll output follows hand
-displacement, stops when your hand stops, and is limited to eight wheel units
-per update. Pinches, dragging, tracking loss, and deactivation stop scrolling.
-Actual scroll distance depends on the target application.
+The camera panel displays:
 
-## Gesture feedback and event logs
+- Active/inactive state
+- Recognized pose
+- Current interaction mode
+- Activation or right-click hold progress
+- Recent clicks and workspace switches
+- Logging availability
 
-The camera panel shows activation state, recognized pose, cursor movement,
-dragging, locked scroll axis, recent clicks, and logging availability. The
-progress bar shows the activation/deactivation hold or the pending drag hold.
+Each camera session creates `logs/session-*.jsonl`. Logs include timestamps,
+activation and pose changes, cursor samples, clicks, vertical scroll steps,
+workspace commands, errors, and exit reason. Logs confirm that an operating
+system command was dispatched; they do not independently prove task success.
+No images, video, or screenshots are recorded.
 
-Each run that opens the camera creates a local `logs/session-*.jsonl` file;
-the terminal prints its path. Each line is a JSON event with a UTC timestamp
-and elapsed session time. Events include activation, tracking and pose changes,
-interaction mode, clicks, mouse-button presses/releases, scroll axis/steps,
-sampled cursor positions (at most 10 per second), errors, and session exit reason.
-Mouse records indicate successful API dispatch, not confirmation that the
-target application acted on them. No camera frames or screenshots are recorded.
+## Tests
 
-Logs are excluded from Git and remain local. Delete old files in `logs/` when
-no longer needed. If writing fails, the terminal reports the error and the
-panel shows logging OFF; mouse control and button-release cleanup continue.
+```sh
+.venv/bin/python -m unittest discover -v
+```
 
-## macOS permissions
+Tests cover:
 
-The application will require:
+- Pose recognition and activation timing
+- Cursor mapping, bounds, and smoothing
+- Short-pinch left-click and long-pinch right-click
+- Click hysteresis, cooldowns, and cancellation
+- Vertical-only scrolling
+- Three-finger workspace swipes, direction, and rearming
+- Calibration derivation, persistence, validation, and controller settings
+- Event logging and logging failure isolation
 
-- Camera access for hand tracking.
-- Accessibility access to generate system input events.
+Camera quality, macOS permissions, and real operating-system behavior require
+manual testing on a MacBook.
 
-These permissions can be managed under **System Settings > Privacy & Security**.
+## Planned evaluation
 
-## Safety requirements
+Compare GestureControl with the MacBook trackpad using a within-participant
+study. Tasks should separately measure cursor targeting, left-click,
+right-click, vertical scrolling, and workspace switching. Record completion
+time, success rate, retries, false activations, unintended actions, workload,
+usability, and preference. Include a no-action period to measure accidental
+activation from incidental hand movement.
 
-- Gesture control starts inactive.
-- Activation and deactivation poses must be held for approximately one second.
-- Gestures must remain stable across multiple frames.
-- A keyboard escape command must immediately deactivate control.
-- Deactivation must release any held mouse button.
-- The interface should always show the current mode.
+Use the term **contact-constrained condition** for temporary study conditions.
+A simulated condition should not be presented as equivalent to the experience
+of a person with a motor impairment.
 
-## Status
+## Current status
 
-Webcam capture, hand-landmark visualization, timed gesture activation,
-smoothed cursor movement, left/right pinch clicks, click-and-drag,
-vertical/horizontal scrolling, gesture feedback, local event logging, and a
-guided per-user calibration flow are implemented. Unit tests cover gesture
-controllers, logging, calibration persistence and derivation, invalid settings,
-and calibrated controller behavior. Live-camera usability and participant
-evaluation remain part of the study plan.
+The reduced five-function gesture set, safety controls, per-user calibration,
+visual feedback, local event logging, and unit tests are implemented. Live
+MacBook verification, pilot testing, participant evaluation, statistical
+analysis, and the final research report remain.

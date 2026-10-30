@@ -1,8 +1,8 @@
 """Display webcam hand landmarks for the GestureControl prototype.
 
 An active pointing gesture moves the cursor with time-based smoothing.
-Thumb + index pinches left-click; thumb + index + middle pinches right-click.
-Holding a thumb + index pinch starts a drag; releasing it drops the item.
+A short thumb + index pinch left-clicks; holding the same pinch right-clicks.
+Two fingers scroll vertically; three fingers swipe between macOS workspaces.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from activation import ActivationState, classify_pose
 from cursor import CursorController
 from clicks import ClickController
 from scrolling import ScrollController
+from workspace_swipe import WorkspaceSwipeController
 from event_log import EventLog, LoggedMouse
 from calibration import CalibrationSettings, run_guided_calibration
 
@@ -77,6 +78,7 @@ def main(argv=None) -> int:
         pyautogui, dead_zone=settings.scroll_dead_zone,
         sensitivity=settings.scroll_sensitivity,
     )
+    workspace_swipe = WorkspaceSwipeController(pyautogui)
     click_feedback = ""
     feedback_until = 0.0
     activation = ActivationState()
@@ -100,7 +102,7 @@ def main(argv=None) -> int:
 
     log = EventLog(Path(__file__).resolve().parent / "logs")
     mouse = LoggedMouse(pyautogui, log)
-    cursor.backend = clicks.backend = scrolling.backend = mouse
+    cursor.backend = clicks.backend = scrolling.backend = workspace_swipe.backend = mouse
     exit_reason = "normal"
     print(f"Event log: {log.path}" if log.enabled else "Event logging unavailable")
 
@@ -150,29 +152,44 @@ def main(argv=None) -> int:
                         results.hand_world_landmarks[0] if hand_detected else None, now,
                     )
                     if clicked:
-                        click_feedback = {"drag_start": "Drag started", "drag_end": "Drag released"}.get(
-                            clicked, f"{clicked.capitalize()} click")
+                        click_feedback = f"{clicked.capitalize()} click"
                         feedback_until = now + 0.7
                     moving = cursor.update(
-                        activation.active and (clicks.dragging or not clicks.blocks_movement), pose,
+                        activation.active and not clicks.blocks_movement, pose,
                         results.hand_landmarks[0][8] if hand_detected else None,
-                        now, dragging=clicks.dragging,
+                        now,
                     )
                     scroll_point = None
+                    swipe_point = None
                     if hand_detected:
                         index, middle = results.hand_landmarks[0][8], results.hand_landmarks[0][12]
                         scroll_point = ((index.x + middle.x) / 2, (index.y + middle.y) / 2)
+                        ring = results.hand_landmarks[0][16]
+                        swipe_point = (
+                            (index.x + middle.x + ring.x) / 3,
+                            (index.y + middle.y + ring.y) / 3,
+                        )
                     scrolled = scrolling.update(
                         activation.active and pose == "two_fingers"
-                        and not clicks.dragging and not clicks.blocks_movement,
+                        and not clicks.blocks_movement,
                         scroll_point, now,
                     )
+                    swiped = workspace_swipe.update(
+                        activation.active and pose == "three_fingers"
+                        and not clicks.blocks_movement,
+                        swipe_point, now,
+                    )
+                    if swiped:
+                        click_feedback = f"Workspace {swiped}"
+                        feedback_until = now + 0.7
                 except pyautogui.FailSafeException:
                     exit_reason = "failsafe"
                     log.emit("failsafe")
                     activation.deactivate()
                     cursor.reset()
                     clicks.reset()
+                    scrolling.reset()
+                    workspace_swipe.reset()
                     print("Mouse fail-safe triggered. Deactivated and exiting.", file=sys.stderr)
                     break
 
@@ -186,20 +203,18 @@ def main(argv=None) -> int:
                             drawing_styles.get_default_hand_connections_style(),
                         )
 
-                mode = ("dragging" if clicks.dragging else "moving" if moving
-                        else f"scroll_{scrolling.axis}" if scrolling.axis else "idle")
+                mode = ("moving" if moving else "scroll_vertical" if scrolling.axis
+                        else f"workspace_{swiped}" if swiped else "idle")
                 log.changed("mode", mode)
                 # A solid panel keeps state and instructions readable over video.
                 cv2.rectangle(frame, (10, 10), (min(frame.shape[1] - 10, 1050), 278), (25, 25, 25), -1)
                 status = "ACTIVE" if activation.active else "INACTIVE"
-                if clicks.dragging:
-                    status += " - DRAGGING"
-                elif moving:
+                if moving:
                     status += " - Moving cursor"
                 elif scrolling.axis:
-                    status += f" - Scroll {scrolling.axis}"
-                elif clicks.drag_progress:
-                    status += f" - Hold to drag {clicks.drag_progress:.0%}"
+                    status += " - Vertical scroll"
+                elif clicks.right_click_progress:
+                    status += f" - Hold for right-click {clicks.right_click_progress:.0%}"
                 if activation.active and now < feedback_until:
                     status += f" - {click_feedback}"
                 color = (80, 200, 120) if activation.active else (80, 80, 230)
@@ -239,22 +254,22 @@ def main(argv=None) -> int:
                 )
 
                 cv2.putText(
-                    frame, "Pinch thumb + index: left / thumb + index + middle: right", (24, 142),
+                    frame, "Short thumb + index pinch: left-click; hold 0.7s: right-click", (24, 142),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (230, 230, 230), 2, cv2.LINE_AA,
                 )
                 cv2.putText(
-                    frame, "Hold thumb + index 0.5s: drag; release to drop", (24, 172),
+                    frame, "Extend index + middle and move vertically: scroll", (24, 172),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (230, 230, 230), 2, cv2.LINE_AA,
                 )
                 cv2.putText(
-                    frame, "Extend index + middle: scroll; lower fingers to change axis", (24, 202),
+                    frame, "Extend three fingers and swipe horizontally: switch workspace", (24, 202),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (230, 230, 230), 2, cv2.LINE_AA,
                 )
                 feedback = f"Pose: {(pose or 'unrecognized').replace('_', ' ')} | Logging: {'ON' if log.enabled else 'OFF'}"
                 cv2.putText(frame, feedback, (24, 232), cv2.FONT_HERSHEY_SIMPLEX,
                             0.6, (230, 230, 230), 2, cv2.LINE_AA)
                 cv2.rectangle(frame, (24, 249), (324, 261), (70, 70, 70), -1)
-                progress = max(activation.progress, clicks.drag_progress)
+                progress = max(activation.progress, clicks.right_click_progress)
                 cv2.rectangle(frame, (24, 249), (24 + int(300 * progress), 261), color, -1)
                 cv2.imshow(WINDOW_NAME, frame)
                 key = cv2.waitKey(1) & 0xFF
@@ -271,6 +286,7 @@ def main(argv=None) -> int:
         activation.deactivate()
         cursor.reset()
         scrolling.reset()
+        workspace_swipe.reset()
         try:
             clicks.reset()
         finally:
@@ -286,3 +302,4 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

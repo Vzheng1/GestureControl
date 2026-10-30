@@ -1,46 +1,52 @@
 import unittest
+
 from scrolling import ScrollController
 
+
 class Mouse:
-    def __init__(self): self.events = []
-    def scroll(self, n): self.events.append(('vertical', n))
-    def hscroll(self, n): self.events.append(('horizontal', n))
+    def __init__(self):
+        self.events = []
+
+    def scroll(self, steps):
+        self.events.append(steps)
+
 
 class ScrollTests(unittest.TestCase):
     def setUp(self):
         self.mouse = Mouse()
         self.scroll = ScrollController(self.mouse)
-    def test_axes_and_directions(self):
-        for axis in (0, 1):
-            for sign in (-1, 1):
+
+    def test_vertical_directions(self):
+        for sign in (-1, 1):
+            with self.subTest(sign=sign):
                 self.setUp()
                 self.scroll.update(True, (0.5, 0.5), 0)
-                p = [0.5, 0.5]
-                p[axis] += sign * 0.04
-                self.scroll.update(True, p[:], 0.13)
-                p[axis] += sign * 0.1
-                self.scroll.update(True, p[:], 0.2)
-                kind, n = self.mouse.events[0]
-                self.assertEqual(kind, 'horizontal' if axis == 0 else 'vertical')
-                self.assertEqual(n > 0, sign > 0 if axis == 0 else sign < 0)
-    def test_axis_lock_and_stationary_hand(self):
+                self.scroll.update(True, (0.5, 0.5 + sign * 0.04), 0.13)
+                result = self.scroll.update(True, (0.5, 0.5 + sign * 0.14), 0.20)
+                self.assertEqual(result[0], "vertical")
+                self.assertEqual(result[1] > 0, sign < 0)
+
+    def test_horizontal_and_diagonal_motion_are_ignored(self):
         self.scroll.update(True, (0.5, 0.5), 0)
-        self.scroll.update(True, (0.55, 0.5), 0.13)
-        self.scroll.update(True, (0.55, 0.9), 0.2)
-        self.assertEqual(self.scroll.axis, 'horizontal')
-        self.assertEqual(self.mouse.events, [])
-    def test_disabled_jitter_diagonal_and_stall(self):
-        self.scroll.update(False, (0.5, 0.5), 0)
-        self.scroll.update(True, (0.5, 0.5), 0.1)
-        self.scroll.update(True, (0.51, 0.5), 0.23)
-        self.scroll.update(True, (0.6, 0.6), 0.3)
+        self.scroll.update(True, (0.6, 0.5), 0.13)
+        self.scroll.update(True, (0.7, 0.5), 0.20)
+        self.scroll.update(True, (0.8, 0.8), 0.25)
         self.assertIsNone(self.scroll.axis)
-        self.scroll.update(True, (0.9, 0.5), 1)
-        self.assertEqual(self.mouse.events, [])
-        self.scroll.update(False, None, 1.1)
-        self.assertIsNone(self.scroll.axis)
-    def test_invalid_coordinates(self):
-        self.scroll.update(True, (float('nan'), 0.5), 0)
         self.assertEqual(self.mouse.events, [])
 
-if __name__ == '__main__': unittest.main()
+    def test_axis_lock_stationary_disable_stall_and_invalid_input(self):
+        self.scroll.update(True, (0.5, 0.5), 0)
+        self.scroll.update(True, (0.5, 0.55), 0.13)
+        self.scroll.update(True, (0.9, 0.55), 0.20)
+        self.assertEqual(self.scroll.axis, "vertical")
+        self.assertEqual(self.mouse.events, [])
+        self.scroll.update(False, None, 0.30)
+        self.assertIsNone(self.scroll.axis)
+        self.scroll.update(True, (float("nan"), 0.5), 0.40)
+        self.scroll.update(True, (0.5, 0.5), 1.0)
+        self.scroll.update(True, (0.5, 0.8), 2.0)
+        self.assertEqual(self.mouse.events, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

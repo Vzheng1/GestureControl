@@ -1,4 +1,4 @@
-"""Two-finger displacement scrolling with gesture debounce and axis locking."""
+"""Two-finger vertical displacement scrolling with gesture debounce."""
 
 from math import isfinite
 
@@ -34,23 +34,17 @@ class ScrollController:
             return None
         if self.axis is None:
             dx, dy = (point[i] - self._origin[i] for i in (0, 1))
-            if max(abs(dx), abs(dy)) < self.dead_zone:
+            if abs(dy) < self.dead_zone or abs(dy) <= 1.3 * abs(dx):
                 return None
-            if abs(dx) > 1.3 * abs(dy):
-                self.axis = "horizontal"
-            elif abs(dy) > 1.3 * abs(dx):
-                self.axis = "vertical"
-            else:
-                return None
+            self.axis = "vertical"
             self._previous = point
             return None
-        axis = 0 if self.axis == "horizontal" else 1
-        delta = point[axis] - self._previous[axis]
+        delta = point[1] - self._previous[1]
         self._previous = point
-        self._remainder += delta * self.sensitivity * (1 if axis == 0 else -1)
+        self._remainder += delta * self.sensitivity * -1
         steps = max(-8, min(8, int(self._remainder)))
         if not steps:
             return None
         self._remainder -= int(self._remainder)
-        (self.backend.hscroll if axis == 0 else self.backend.scroll)(steps)
-        return self.axis, steps
+        self.backend.scroll(steps)
+        return "vertical", steps

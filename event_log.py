@@ -52,10 +52,10 @@ class EventLog:
             self._states[name] = value
             self.emit(name, value=value)
 
-    def movement(self, x, y, dragging=False):
+    def movement(self, x, y):
         now = time.monotonic()
         if now - self._last_movement >= 0.1:
-            self.emit("cursor_position", x=x, y=y, dragging=dragging)
+            self.emit("cursor_position", x=x, y=y)
             self._last_movement = now
 
     def close(self, reason):
@@ -89,26 +89,15 @@ class LoggedMouse:
         self.backend.click(**kwargs)
         self.log.emit("click", **kwargs)
 
-    def mouseDown(self, **kwargs):
-        self.backend.mouseDown(**kwargs)
-        self.log.emit("mouse_down", **kwargs)
-
-    def mouseUp(self, **kwargs):
-        self.backend.mouseUp(**kwargs)
-        self.log.emit("mouse_up", **kwargs)
-
     def moveTo(self, x, y, **kwargs):
         self.backend.moveTo(x, y, **kwargs)
         self.log.movement(x, y)
-
-    def dragTo(self, x, y, **kwargs):
-        self.backend.dragTo(x, y, **kwargs)
-        self.log.movement(x, y, dragging=True)
 
     def scroll(self, steps):
         self.backend.scroll(steps)
         self.log.emit("scroll", axis="vertical", steps=steps)
 
-    def hscroll(self, steps):
-        self.backend.hscroll(steps)
-        self.log.emit("scroll", axis="horizontal", steps=steps)
+    def hotkey(self, *keys):
+        self.backend.hotkey(*keys)
+        self.log.emit("workspace_swipe", keys=list(keys))
+

@@ -20,9 +20,9 @@ class CursorController:
         self._position = None
         self._last_time = None
 
-    def update(self, active, pose, fingertip, now, dragging=False):
+    def update(self, active, pose, fingertip, now):
         """Move only for an active pointing pose; reanchor after any pause."""
-        if not active or (pose != "pointing" and not dragging) or fingertip is None:
+        if not active or pose != "pointing" or fingertip is None:
             self.reset()
             return False
         if not all(isfinite(value) for value in (fingertip.x, fingertip.y, now)):
@@ -50,8 +50,6 @@ class CursorController:
                                for current, goal in zip(self._position, target))
         x = min(width - 2, max(1, round(self._position[0])))
         y = min(height - 2, max(1, round(self._position[1])))
-        if dragging:
-            self.backend.dragTo(x, y, duration=0, button="left", mouseDownUp=False)
-        else:
-            self.backend.moveTo(x, y, duration=0)
+        self.backend.moveTo(x, y, duration=0)
         return True
+

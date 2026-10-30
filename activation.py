@@ -39,6 +39,8 @@ def classify_pose(landmarks) -> str | None:
         return "pointing"
     if all(extended[:2]) and all(curled[2:]):
         return "two_fingers"
+    if all(extended[:3]) and curled[3]:
+        return "three_fingers"
     return None
 
 
@@ -77,3 +79,4 @@ class ActivationState:
             self.active = not self.active
             self._hold_started = None
             self.progress = 0.0
+

@@ -29,23 +29,11 @@ class Mouse:
         self.location = (x, y)
         self.moves.append((x, y))
 
-    def dragTo(self, *args, **kwargs):
-        pass
-
     def click(self, button):
         self.clicks.append(button)
 
-    def mouseDown(self, button):
-        pass
-
-    def mouseUp(self, button):
-        pass
-
     def scroll(self, steps):
         self.scrolls.append(("vertical", steps))
-
-    def hscroll(self, steps):
-        self.scrolls.append(("horizontal", steps))
 
 
 def landmarks(index_distance, middle_distance):
@@ -83,7 +71,6 @@ class CalibrationTests(unittest.TestCase):
             cursor_bottom_right=[(0.90, 0.80), (0.88, 0.82), (0.89, 0.81)],
             released=[(0.70, 0.75), (0.72, 0.73), (0.71, 0.74)],
             left_pinches=[(0.10, 0.70), (0.12, 0.72), (0.11, 0.71)],
-            right_pinches=[(0.13, 0.14), (0.12, 0.13), (0.14, 0.12)],
         )
         self.assertEqual((settings.cursor_left, settings.cursor_top), (0.11, 0.19))
         self.assertEqual((settings.cursor_right, settings.cursor_bottom), (0.89, 0.81))
@@ -95,7 +82,6 @@ class CalibrationTests(unittest.TestCase):
         good = dict(
             cursor_top_left=[(0.1, 0.1)], cursor_bottom_right=[(0.9, 0.9)],
             released=[(0.7, 0.7)], left_pinches=[(0.1, 0.7)],
-            right_pinches=[(0.1, 0.1)],
         )
         with self.assertRaises(ValueError):
             derive_settings(**{**good, "released": []})
@@ -126,9 +112,9 @@ class CalibrationTests(unittest.TestCase):
 
         scroll = ScrollController(mouse, dead_zone=0.01, sensitivity=100)
         scroll.update(True, (0.5, 0.5), 0)
-        scroll.update(True, (0.52, 0.5), 0.13)
-        scroll.update(True, (0.54, 0.5), 0.2)
-        self.assertEqual(mouse.scrolls, [("horizontal", 2)])
+        scroll.update(True, (0.5, 0.52), 0.13)
+        scroll.update(True, (0.5, 0.54), 0.2)
+        self.assertEqual(mouse.scrolls, [("vertical", -2)])
 
     def test_invalid_controller_calibration_is_rejected(self):
         mouse = Mouse()
@@ -142,3 +128,4 @@ class CalibrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -88,7 +88,10 @@ class CursorTests(unittest.TestCase):
         self.assertEqual(classify_pose(points), "pointing")
         points[9:13] = hand()[9:13]
         self.assertEqual(classify_pose(points), "two_fingers")
+        points[13:17] = hand()[13:17]
+        self.assertEqual(classify_pose(points), "three_fingers")
 
 
 if __name__ == "__main__":
     unittest.main()
+
