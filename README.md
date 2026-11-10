@@ -64,17 +64,24 @@ lighting changes:
 .venv/bin/python main.py --calibrate
 ```
 
-The camera guides the user through four stages:
+Calibration opens a dedicated, resizable wizard rather than the compact
+picture-in-picture preview. The camera image remains unobstructed; the current
+step, instructions, capture button, and progress bar appear in a separate panel
+underneath the video. Hand landmarks remain visible so the user can confirm
+that their hand is being tracked.
+
+The wizard guides the user through four stages:
 
 1. Point at a comfortable top-left position.
 2. Point at a comfortable bottom-right position.
 3. Hold a relaxed open hand.
 4. Hold a thumb–index pinch while keeping the middle finger away.
 
-Press Space to collect 30 valid frames for each stage. Esc or Q cancels without
-replacing existing settings. Medians reduce landmark jitter. Pinch distances are
-normalized by palm length, and separate close/release thresholds provide
-hysteresis.
+Select **Capture this pose** or press Space to collect 30 valid frames for each
+stage. The capture button remains disabled until a hand is detected. Esc, Q, or
+**Cancel** exits without replacing existing settings. Medians reduce landmark
+jitter. Pinch distances are normalized by palm length, and separate
+close/release thresholds provide hysteresis.
 
 Successful calibration creates local `calibration.json`. The file is excluded
 from Git because it is specific to the user and physical setup. Missing,

@@ -96,18 +96,14 @@ def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
     import cv2
     import mediapipe as mp
 
+    from calibration_window import CALIBRATION_STEPS, CalibrationWindow
     from clicks import pinch_distances
 
-    stages = [
-        ("cursor_top_left", "Point at your comfortable TOP-LEFT, then press Space"),
-        ("cursor_bottom_right", "Point at your comfortable BOTTOM-RIGHT, then press Space"),
-        ("released", "Hold a relaxed OPEN hand, then press Space"),
-        ("left_pinches", "Hold a THUMB + INDEX pinch, middle finger away; press Space"),
-    ]
-    samples = {name: [] for name, _ in stages}
+    samples = {step.key: [] for step in CALIBRATION_STEPS}
     frames_per_stage = 30
     collecting = False
-    stage_index = 0
+    stage_index = -1
+    window = None
     camera = cv2.VideoCapture(0, cv2.CAP_AVFOUNDATION)
     if not camera.isOpened():
         camera.release()
@@ -116,7 +112,16 @@ def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
         print("Unable to open camera for calibration.")
         return False
 
+    try:
+        window = CalibrationWindow()
+    except RuntimeError as error:
+        camera.release()
+        print(str(error))
+        return False
+
     vision = mp.tasks.vision
+    drawing = vision.drawing_utils
+    drawing_styles = vision.drawing_styles
     options = vision.HandLandmarkerOptions(
         base_options=mp.tasks.BaseOptions(model_asset_path=str(model_path)),
         running_mode=vision.RunningMode.VIDEO,
@@ -128,7 +133,7 @@ def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
     last_timestamp_ms = -1
     try:
         with vision.HandLandmarker.create_from_options(options) as detector:
-            while stage_index < len(stages):
+            while stage_index < len(CALIBRATION_STEPS):
                 ok, frame = camera.read()
                 if not ok:
                     return False
@@ -139,7 +144,27 @@ def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
                 result = detector.detect_for_video(
                     mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), timestamp_ms
                 )
-                name, instruction = stages[stage_index]
+
+                if result.hand_landmarks:
+                    for landmarks in result.hand_landmarks:
+                        drawing.draw_landmarks(
+                            frame,
+                            landmarks,
+                            vision.HandLandmarksConnections.HAND_CONNECTIONS,
+                            drawing_styles.get_default_hand_landmarks_style(),
+                            drawing_styles.get_default_hand_connections_style(),
+                        )
+
+                if stage_index < 0:
+                    window.update_intro(frame)
+                    if window.cancelled:
+                        return False
+                    if window.consume_begin_request():
+                        stage_index = 0
+                    continue
+
+                step = CALIBRATION_STEPS[stage_index]
+                name = step.key
                 valid_sample = None
                 if result.hand_landmarks:
                     if name.startswith("cursor_"):
@@ -152,31 +177,39 @@ def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
                     if len(samples[name]) >= frames_per_stage:
                         collecting = False
                         stage_index += 1
+                        if stage_index >= len(CALIBRATION_STEPS):
+                            break
+                        continue
 
-                cv2.rectangle(frame, (10, 10), (min(frame.shape[1] - 10, 1050), 125), (25, 25, 25), -1)
-                cv2.putText(frame, f"Calibration {stage_index + 1}/{len(stages)}", (24, 42),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.9, (80, 200, 120), 2, cv2.LINE_AA)
-                cv2.putText(frame, instruction, (24, 78), cv2.FONT_HERSHEY_SIMPLEX,
-                            0.65, (230, 230, 230), 2, cv2.LINE_AA)
                 progress = len(samples[name]) / frames_per_stage
-                state = f"Collecting {progress:.0%}" if collecting else "Space: start | Esc/Q: cancel"
-                cv2.putText(frame, state, (24, 110), cv2.FONT_HERSHEY_SIMPLEX,
-                            0.6, (230, 230, 230), 2, cv2.LINE_AA)
-                cv2.imshow("GestureControl - Calibration", frame)
-                key = cv2.waitKey(1) & 0xFF
-                if key in (27, ord("q")):
+                window.update_stage(
+                    frame,
+                    step_index=stage_index,
+                    step=step,
+                    collecting=collecting,
+                    progress=progress,
+                    hand_ready=valid_sample is not None,
+                )
+                if window.cancelled:
                     return False
-                if key == 32 and valid_sample is not None and not collecting:
+                if window.consume_capture_request() and valid_sample is not None and not collecting:
                     samples[name].clear()
                     collecting = True
         settings = derive_settings(**samples)
         settings.save(output_path)
         print(f"Calibration saved to {output_path}")
+        window.show_result(True, "Your movement area and pinch thresholds have been calibrated.")
+        window.wait_until_closed()
         return True
     except ValueError as error:
         print(f"Calibration failed: {error}")
+        if window is not None and not window.closed:
+            window.show_result(False, str(error))
+            window.wait_until_closed()
         return False
     finally:
         camera.release()
+        if window is not None:
+            window.close()
         cv2.destroyAllWindows()
 
