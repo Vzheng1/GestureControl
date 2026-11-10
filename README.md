@@ -87,6 +87,24 @@ source .venv/bin/activate
 python main.py
 ```
 
+### Floating preview and gesture guide
+
+GestureControl opens a small picture-in-picture camera window instead of a
+full-size instruction screen. The preview:
+
+- Stays above the browser and other normal application windows.
+- Can be dragged to another part of the screen and resized from its edges.
+- Shows the mirrored camera feed and hand landmarks without a large text panel
+  covering the image.
+- Includes a **Hide gestures / Show gestures** control beneath the video.
+- Keeps the five supported gestures in a collapsible reference list.
+- Follows the user across macOS Spaces when the Cocoa window integration is
+  available.
+
+Closing the preview or pressing Esc/Q while it has keyboard focus deactivates
+gesture control and exits. Keep the preview away from the area being targeted
+so it does not cover browser controls.
+
 ### Safety activation
 
 - Hold an open palm for one continuous second to activate.
@@ -129,14 +147,10 @@ the visible workspace follows the hand movement.
 
 ## Feedback and event logs
 
-The camera panel displays:
-
-- Active/inactive state
-- Recognized pose
-- Current interaction mode
-- Activation or right-click hold progress
-- Recent clicks and workspace switches
-- Logging availability
+The floating preview displays the active/inactive state, recognized pose,
+current interaction mode, activation or right-click hold progress, and recent
+click or workspace feedback. Detailed instructions are kept in the collapsible
+guide below the video instead of being drawn over the camera feed.
 
 Each camera session creates `logs/session-*.jsonl`. Logs include timestamps,
 activation and pose changes, cursor samples, clicks, vertical scroll steps,
@@ -180,6 +194,7 @@ of a person with a motor impairment.
 ## Current status
 
 The reduced five-function gesture set, safety controls, per-user calibration,
-visual feedback, local event logging, and unit tests are implemented. Live
-MacBook verification, pilot testing, participant evaluation, statistical
-analysis, and the final research report remain.
+resizable floating preview, collapsible gesture guide, local event logging, and
+unit tests are implemented. Live MacBook verification, pilot testing,
+participant evaluation, statistical analysis, and the final research report
+remain.

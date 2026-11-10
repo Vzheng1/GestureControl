@@ -22,9 +22,9 @@ from scrolling import ScrollController
 from workspace_swipe import WorkspaceSwipeController
 from event_log import EventLog, LoggedMouse
 from calibration import CalibrationSettings, run_guided_calibration
+from preview_window import FloatingPreview
 
 
-WINDOW_NAME = "GestureControl - Hand Tracking"
 MODEL_PATH = Path(__file__).resolve().with_name("hand_landmarker.task")
 CALIBRATION_PATH = Path(__file__).resolve().with_name("calibration.json")
 
@@ -95,6 +95,13 @@ def main(argv=None) -> int:
 
     camera.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
     camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+
+    try:
+        preview = FloatingPreview()
+    except RuntimeError as error:
+        camera.release()
+        print(str(error), file=sys.stderr)
+        return 1
 
     vision = mp.tasks.vision
     drawing = vision.drawing_utils
@@ -206,75 +213,27 @@ def main(argv=None) -> int:
                 mode = ("moving" if moving else "scroll_vertical" if scrolling.axis
                         else f"workspace_{swiped}" if swiped else "idle")
                 log.changed("mode", mode)
-                # A solid panel keeps state and instructions readable over video.
-                cv2.rectangle(frame, (10, 10), (min(frame.shape[1] - 10, 1050), 278), (25, 25, 25), -1)
                 status = "ACTIVE" if activation.active else "INACTIVE"
                 if moving:
-                    status += " - Moving cursor"
+                    status += " · Moving cursor"
                 elif scrolling.axis:
-                    status += " - Vertical scroll"
+                    status += " · Vertical scroll"
                 elif clicks.right_click_progress:
-                    status += f" - Hold for right-click {clicks.right_click_progress:.0%}"
+                    status += " · Hold for right-click"
                 if activation.active and now < feedback_until:
-                    status += f" - {click_feedback}"
-                color = (80, 200, 120) if activation.active else (80, 80, 230)
-                instruction = (
-                    "Point to move; hold a fist for 1 second to deactivate"
-                    if activation.active else "Hold an open palm for 1 second to activate"
-                )
+                    status += f" · {click_feedback}"
                 if not hand_detected:
-                    instruction = "Show one hand - control inactive"
-                elif activation.progress > 0:
-                    instruction += f" ({activation.progress:.0%})"
-
-                cv2.putText(
-                    frame,
-                    status,
-                    (24, 42),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    1,
-                    color,
-                    2,
-                    cv2.LINE_AA,
-                )
-                cv2.putText(
-                    frame,
-                    instruction,
-                    (24, 78),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    0.7,
-                    (230, 230, 230),
-                    2,
-                    cv2.LINE_AA,
-                )
-
-                cv2.putText(
-                    frame, "Esc / Q: deactivate and quit", (24, 110),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (230, 230, 230), 2, cv2.LINE_AA,
-                )
-
-                cv2.putText(
-                    frame, "Short thumb + index pinch: left-click; hold 0.7s: right-click", (24, 142),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (230, 230, 230), 2, cv2.LINE_AA,
-                )
-                cv2.putText(
-                    frame, "Extend index + middle and move vertically: scroll", (24, 172),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (230, 230, 230), 2, cv2.LINE_AA,
-                )
-                cv2.putText(
-                    frame, "Extend three fingers and swipe horizontally: switch workspace", (24, 202),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (230, 230, 230), 2, cv2.LINE_AA,
-                )
-                feedback = f"Pose: {(pose or 'unrecognized').replace('_', ' ')} | Logging: {'ON' if log.enabled else 'OFF'}"
-                cv2.putText(frame, feedback, (24, 232), cv2.FONT_HERSHEY_SIMPLEX,
-                            0.6, (230, 230, 230), 2, cv2.LINE_AA)
-                cv2.rectangle(frame, (24, 249), (324, 261), (70, 70, 70), -1)
+                    status = "INACTIVE · Show one hand"
                 progress = max(activation.progress, clicks.right_click_progress)
-                cv2.rectangle(frame, (24, 249), (24 + int(300 * progress), 261), color, -1)
-                cv2.imshow(WINDOW_NAME, frame)
-                key = cv2.waitKey(1) & 0xFF
+                preview.update_frame(
+                    frame,
+                    status=status,
+                    active=activation.active,
+                    pose=pose,
+                    progress=progress,
+                )
 
-                if key in (27, ord("q")):
+                if preview.closed:
                     exit_reason = "keyboard_exit"
                     activation.deactivate()
                     break
@@ -295,6 +254,7 @@ def main(argv=None) -> int:
             try:
                 camera.release()
             finally:
+                preview.close()
                 cv2.destroyAllWindows()
 
     return 0
