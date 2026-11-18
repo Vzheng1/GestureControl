@@ -155,6 +155,11 @@ full-size instruction screen. The preview:
 - Follows the user across macOS Spaces and full-screen applications through
   the installed Cocoa window integration.
 
+The preview uses macOS's floating picture-in-picture window level and joins all
+Spaces. Switching desktops—whether with GestureControl, the keyboard, or the
+trackpad—therefore keeps the live camera view and gesture feedback visible. It
+does not need to be reopened or manually dragged to the destination Space.
+
 Choosing **Back to menu**, closing the preview, or pressing Esc/Q while it has
 keyboard focus opens a confirmation dialog. Confirming deactivates all gesture
 controllers, stops the camera session, and returns to the home screen. Keep the

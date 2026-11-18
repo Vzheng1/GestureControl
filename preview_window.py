@@ -7,6 +7,7 @@ and keeps the gesture reference outside the camera image.
 from __future__ import annotations
 
 import sys
+import time
 import tkinter as tk
 from tkinter import font as tkfont, messagebox
 
@@ -43,6 +44,8 @@ class FloatingPreview:
         self._guide_visible = True
         self._photo = None
         self._mac_window_configured = False
+        self._native_window = None
+        self._next_visibility_check = 0.0
         self.root.title(WINDOW_TITLE)
         self.root.configure(background="#111827")
         self.root.resizable(True, True)
@@ -164,33 +167,66 @@ class FloatingPreview:
     def closed(self) -> bool:
         return self._closed
 
+    def _find_macos_window(self):
+        """Resolve this exact Tk window instead of relying only on its title."""
+        from AppKit import NSApplication
+
+        try:
+            import objc
+
+            view = objc.objc_object(c_void_p=self.root.winfo_id())
+            window = view.window()
+            if window is not None:
+                return window
+        except (ImportError, AttributeError, TypeError, ValueError):
+            pass
+
+        for window in NSApplication.sharedApplication().windows():
+            if str(window.title()) == WINDOW_TITLE:
+                return window
+        return None
+
     def _configure_macos_window(self) -> None:
-        """Keep the preview visible across macOS Spaces when Cocoa is available."""
+        """Make the preview a persistent picture-in-picture window on macOS."""
         if sys.platform != "darwin":
             return
         try:
             from AppKit import (
-                NSApplication,
                 NSFloatingWindowLevel,
                 NSWindowCollectionBehaviorCanJoinAllSpaces,
                 NSWindowCollectionBehaviorFullScreenAuxiliary,
+                NSWindowCollectionBehaviorIgnoresCycle,
+                NSWindowCollectionBehaviorStationary,
             )
 
-            for window in NSApplication.sharedApplication().windows():
-                if str(window.title()) == WINDOW_TITLE:
-                    window.setLevel_(NSFloatingWindowLevel)
-                    window.setCollectionBehavior_(
-                        window.collectionBehavior()
-                        | NSWindowCollectionBehaviorCanJoinAllSpaces
-                        | NSWindowCollectionBehaviorFullScreenAuxiliary
-                    )
-                    window.setHidesOnDeactivate_(False)
-                    window.orderFrontRegardless()
-                    self._mac_window_configured = True
-                    break
-        except (ImportError, AttributeError, RuntimeError):
+            window = self._native_window or self._find_macos_window()
+            if window is None:
+                return
+            window.setLevel_(NSFloatingWindowLevel)
+            window.setCollectionBehavior_(
+                window.collectionBehavior()
+                | NSWindowCollectionBehaviorCanJoinAllSpaces
+                | NSWindowCollectionBehaviorFullScreenAuxiliary
+                | NSWindowCollectionBehaviorStationary
+                | NSWindowCollectionBehaviorIgnoresCycle
+            )
+            window.setHidesOnDeactivate_(False)
+            window.orderFrontRegardless()
+            self._native_window = window
+            self._mac_window_configured = True
+        except (ImportError, AttributeError, RuntimeError, TypeError, ValueError):
             # Tk's topmost setting still works when optional Cocoa access is absent.
             pass
+
+    def follow_active_workspace(self) -> None:
+        """Keep the PiP visible after a macOS Space transition."""
+        if self._closed:
+            return
+        self._configure_macos_window()
+        try:
+            self.root.after(350, self._configure_macos_window)
+        except tk.TclError:
+            self._closed = True
 
     def process_events(self) -> None:
         """Process controls without paying the cost of redrawing a frame."""
@@ -199,6 +235,10 @@ class FloatingPreview:
         try:
             self.root.update_idletasks()
             self.root.update()
+            now = time.monotonic()
+            if now >= self._next_visibility_check:
+                self._configure_macos_window()
+                self._next_visibility_check = now + 0.75
         except tk.TclError:
             self._closed = True
 

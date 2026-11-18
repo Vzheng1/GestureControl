@@ -191,6 +191,7 @@ def run_gesture_control() -> int:
                     if swiped:
                         click_feedback = f"Workspace {swiped}"
                         feedback_until = now + 0.7
+                        preview.follow_active_workspace()
                 except pyautogui.FailSafeException:
                     exit_reason = "failsafe"
                     log.emit("failsafe")
