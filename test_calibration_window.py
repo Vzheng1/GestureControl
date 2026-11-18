@@ -3,6 +3,7 @@
 import unittest
 
 from calibration_window import CALIBRATION_STEPS
+from pose_drawings import CALIBRATION_ILLUSTRATIONS
 
 
 class CalibrationWindowContentTests(unittest.TestCase):
@@ -26,6 +27,11 @@ class CalibrationWindowContentTests(unittest.TestCase):
             [step.expected_pose for step in CALIBRATION_STEPS],
             ["pointing", "pointing", "open_palm", "pinch"],
         )
+
+    def test_every_calibration_state_has_a_programmatic_illustration(self):
+        expected = {step.key for step in CALIBRATION_STEPS}
+        expected.update({"overview", "review", "success", "failure"})
+        self.assertTrue(expected.issubset(CALIBRATION_ILLUSTRATIONS))
 
 
 if __name__ == "__main__":

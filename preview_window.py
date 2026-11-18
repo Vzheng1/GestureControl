@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import sys
 import tkinter as tk
-from tkinter import font as tkfont
+from tkinter import font as tkfont, messagebox
 
 from PIL import Image, ImageOps, ImageTk
 
@@ -47,10 +47,10 @@ class FloatingPreview:
         self.root.resizable(True, True)
         self.root.minsize(320, 280)
         self.root.attributes("-topmost", True)
-        self.root.protocol("WM_DELETE_WINDOW", self.close)
-        self.root.bind("<Escape>", lambda _event: self.close())
-        self.root.bind("q", lambda _event: self.close())
-        self.root.bind("Q", lambda _event: self.close())
+        self.root.protocol("WM_DELETE_WINDOW", self.request_return_to_menu)
+        self.root.bind("<Escape>", lambda _event: self.request_return_to_menu())
+        self.root.bind("q", lambda _event: self.request_return_to_menu())
+        self.root.bind("Q", lambda _event: self.request_return_to_menu())
 
         base_font = tkfont.nametofont("TkDefaultFont")
         base_font.configure(family="Helvetica Neue", size=12)
@@ -96,6 +96,18 @@ class FloatingPreview:
             font=("Helvetica Neue", 11, "bold"),
         )
         self.toggle_button.pack(side=tk.LEFT)
+        self.menu_button = tk.Button(
+            self.control_bar,
+            text="Back to menu",
+            command=self.request_return_to_menu,
+            relief=tk.RAISED,
+            padx=8,
+            background="#E5E7EB",
+            activebackground="#D1D5DB",
+            foreground="#111827",
+            font=("Helvetica Neue", 10, "bold"),
+        )
+        self.menu_button.pack(side=tk.RIGHT)
         self.pose_var = tk.StringVar(value="No hand detected")
         tk.Label(
             self.control_bar,
@@ -216,6 +228,18 @@ class FloatingPreview:
             self.root.update()
         except tk.TclError:
             self._closed = True
+
+    def request_return_to_menu(self) -> None:
+        """Confirm ending control before returning to the launcher."""
+        if self._closed:
+            return
+        if messagebox.askyesno(
+            "Stop gesture control?",
+            "Deactivate gesture control and return to the GestureControl menu?",
+            parent=self.root,
+            icon=messagebox.WARNING,
+        ):
+            self.close()
 
     def close(self) -> None:
         if self._closed:

@@ -55,20 +55,55 @@ Grant the terminal or IDE access under:
 
 The model is downloaded once. Gesture recognition runs locally afterward.
 
-## User calibration
+### Update an existing local copy
 
-Run calibration before a study session or when the user, camera position, or
-lighting changes:
+From the existing `GestureControl` folder:
 
 ```sh
-.venv/bin/python main.py --calibrate
+git pull origin main
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python main.py
 ```
+
+The dependency command is safe to rerun and installs anything added since the
+previous version. Keep the existing `hand_landmarker.task`; it does not need to
+be downloaded again unless it is missing.
+
+## Run the application
+
+One command opens the GestureControl home screen:
+
+```sh
+source .venv/bin/activate
+python main.py
+```
+
+The home screen explains the project and lists all five supported gestures. It
+has two main choices:
+
+- **Calibrate** opens the guided setup process.
+- **Start gesture control** opens the floating camera preview and enables the
+  gesture controls.
+
+On a device without a valid `calibration.json`, **Start gesture control** is
+disabled. The home screen recommends calibration, and the user must complete
+it successfully before control can begin. This prevents the application from
+using generic thresholds that may not match the user's hand or camera setup.
+
+Only `python main.py` is needed for normal use. The legacy
+`python main.py --calibrate` option remains available for directly opening the
+calibration wizard.
+
+## User calibration
 
 Calibration opens a dedicated, resizable wizard rather than the compact
 picture-in-picture preview. The camera image remains unobstructed; the current
 step, instructions, capture button, and progress bar appear in a separate panel
 underneath the video. Hand landmarks remain visible so the user can confirm
-that their hand is being tracked.
+that their hand is being tracked. Each step also includes a programmatically
+drawn pose diagram showing the expected hand position; no generated images are
+used.
 
 The wizard guides the user through four stages:
 
@@ -82,9 +117,18 @@ stage. The capture button remains disabled until the requested pointing,
 open-hand, or pinch pose is recognized. A four-step tracker, sample counter, and
 hand-status message show progress. **Back** repeats an earlier stage, and a
 review screen allows the final pinch to be repeated before **Save calibration**
-replaces existing settings. Esc, Q, or **Cancel** exits without saving. Medians
-reduce landmark jitter. Pinch distances are normalized by palm length, and
-separate close/release thresholds provide hysteresis.
+replaces existing settings. **Back to menu**, Esc, Q, or closing the window asks
+for confirmation before ending calibration.
+
+If the collected positions or pinch distances fail validation, the wizard stays
+open and explains the problem. **Try calibration again** restarts at the first
+step without requiring another terminal command. Existing settings are not
+replaced by a failed or cancelled attempt. Medians reduce landmark jitter.
+Pinch distances are normalized by palm length, and separate close/release
+thresholds provide hysteresis.
+
+After a successful save, **Return to menu** closes calibration and restores the
+home screen. The Start button is then enabled.
 
 The interface was inspected using Nielsen's usability heuristics. Findings,
 severity ratings, and the resulting design changes are documented in
@@ -92,14 +136,9 @@ severity ratings, and the resulting design changes are documented in
 
 Successful calibration creates local `calibration.json`. The file is excluded
 from Git because it is specific to the user and physical setup. Missing,
-malformed, or unsafe settings fall back to validated defaults.
+incomplete, malformed, or unsafe settings keep the Start button disabled.
 
-## Run
-
-```sh
-source .venv/bin/activate
-python main.py
-```
+## Gesture control session
 
 ### Floating preview and gesture guide
 
@@ -111,20 +150,22 @@ full-size instruction screen. The preview:
 - Shows the mirrored camera feed and hand landmarks without a large text panel
   covering the image.
 - Includes a **Hide gestures / Show gestures** control beneath the video.
+- Includes **Back to menu** at all times.
 - Keeps the five supported gestures in a collapsible reference list.
 - Follows the user across macOS Spaces when the Cocoa window integration is
   available.
 
-Closing the preview or pressing Esc/Q while it has keyboard focus deactivates
-gesture control and exits. Keep the preview away from the area being targeted
-so it does not cover browser controls.
+Choosing **Back to menu**, closing the preview, or pressing Esc/Q while it has
+keyboard focus opens a confirmation dialog. Confirming deactivates all gesture
+controllers, stops the camera session, and returns to the home screen. Keep the
+preview away from the area being targeted so it does not cover browser controls.
 
 ### Safety activation
 
 - Hold an open palm for one continuous second to activate.
 - Hold a fist for one second to deactivate.
 - Losing hand tracking immediately deactivates control.
-- Esc or Q deactivates and exits while the camera window has focus.
+- Esc or Q requests confirmation before deactivating and returning to the menu.
 - Moving the physical pointer into a primary-screen corner triggers PyAutoGUI's
   fail-safe on the next generated action.
 
@@ -188,6 +229,8 @@ Tests cover:
 - Three-finger workspace swipes, direction, and rearming
 - Calibration derivation, persistence, validation, and controller settings
 - Calibration step content and expected-pose requirements
+- Saved-calibration gating for the launcher
+- Launcher gesture content and calibration illustration coverage
 - Event logging and logging failure isolation
 
 Camera quality, macOS permissions, and real operating-system behavior require
@@ -204,8 +247,8 @@ but should not be presented as statistically significant user-study evidence.
 
 ## Current status
 
-The reduced five-function gesture set, safety controls, per-user calibration,
-resizable floating preview, collapsible gesture guide, local event logging, and
-unit tests are implemented. Live MacBook verification, pilot testing,
-participant evaluation, statistical analysis, and the final research report
-remain.
+The reduced five-function gesture set, single-entry home screen, first-time
+calibration gate, retryable illustrated calibration wizard, confirmation
+dialogs, resizable floating preview, collapsible gesture guide, local event
+logging, and 46 unit tests are implemented. Live MacBook verification, pilot
+heuristic inspection, and the final research report remain.

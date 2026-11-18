@@ -5,9 +5,10 @@ from __future__ import annotations
 import time
 import tkinter as tk
 from dataclasses import dataclass
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 from PIL import Image, ImageOps, ImageTk
+from pose_drawings import draw_calibration_pose
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,7 @@ class CalibrationWindow:
         self._capture_requested = False
         self._back_requested = False
         self._save_requested = False
+        self._retry_requested = False
         self._phase = "intro"
         self._photo = None
 
@@ -128,24 +130,33 @@ class CalibrationWindow:
         )
         self.tracking_label.pack(side=tk.RIGHT)
 
+        details = tk.Frame(panel, background="#F9FAFB")
+        details.pack(fill=tk.X)
+        copy = tk.Frame(details, background="#F9FAFB")
+        copy.pack(side=tk.LEFT, fill=tk.X, expand=True)
         self.title_var = tk.StringVar(value="See what will be calibrated")
         tk.Label(
-            panel, textvariable=self.title_var, background="#F9FAFB", foreground="#111827",
+            copy, textvariable=self.title_var, background="#F9FAFB", foreground="#111827",
             font=("Helvetica Neue", 16, "bold"), anchor="w",
         ).pack(fill=tk.X, pady=(5, 2))
         self.instruction_var = tk.StringVar(
             value="You will set two pointing positions, show an open hand, and show a pinch."
         )
         tk.Label(
-            panel, textvariable=self.instruction_var, background="#F9FAFB",
+            copy, textvariable=self.instruction_var, background="#F9FAFB",
             foreground="#374151", font=("Helvetica Neue", 11), anchor="w",
-            justify=tk.LEFT, wraplength=820,
+            justify=tk.LEFT, wraplength=610,
         ).pack(fill=tk.X)
         self.hint_var = tk.StringVar(value="Camera frames remain on this Mac and are not saved.")
         tk.Label(
-            panel, textvariable=self.hint_var, background="#F9FAFB", foreground="#6B7280",
-            font=("Helvetica Neue", 10), anchor="w", justify=tk.LEFT, wraplength=820,
+            copy, textvariable=self.hint_var, background="#F9FAFB", foreground="#6B7280",
+            font=("Helvetica Neue", 10), anchor="w", justify=tk.LEFT, wraplength=610,
         ).pack(fill=tk.X, pady=(5, 10))
+        self.pose_canvas = tk.Canvas(
+            details, width=170, height=115, background="#EEF2FF", highlightthickness=0,
+        )
+        self.pose_canvas.pack(side=tk.RIGHT, padx=(18, 0), pady=(4, 8))
+        draw_calibration_pose(self.pose_canvas, "overview")
 
         progress_meta = tk.Frame(panel, background="#F9FAFB")
         progress_meta.pack(fill=tk.X)
@@ -240,6 +251,8 @@ class CalibrationWindow:
             self._capture_requested = True
         elif self._phase == "review":
             self._save_requested = True
+        elif self._phase == "failure":
+            self._retry_requested = True
         elif self._phase == "result":
             self.close()
 
@@ -267,6 +280,11 @@ class CalibrationWindow:
         self._save_requested = False
         return requested
 
+    def consume_retry_request(self) -> bool:
+        requested = self._retry_requested
+        self._retry_requested = False
+        return requested
+
     def _set_video(self, frame) -> None:
         self.root.update_idletasks()
         width = max(1, self.video_label.winfo_width())
@@ -287,9 +305,21 @@ class CalibrationWindow:
         try:
             self._phase = "intro"
             self._set_video(frame)
+            draw_calibration_pose(self.pose_canvas, "overview")
             self._set_stepper(None, 0)
             self._set_tracking(hand_detected)
+            self.step_var.set("BEFORE YOU BEGIN")
+            self.title_var.set("See what will be calibrated")
+            self.instruction_var.set(
+                "You will set two pointing positions, show an open hand, and show a pinch."
+            )
+            self.hint_var.set("Camera frames remain on this Mac and are not saved.")
+            self.progress["value"] = 0
+            self.progress_label_var.set("4 steps · About one minute")
+            self.shortcut_var.set("Space: continue   Esc: return to menu")
+            self.status_var.set("You can return to the menu without replacing existing settings.")
             self.back_button.configure(state=tk.DISABLED, text="Back")
+            self.cancel_button.configure(text="Back to menu", state=tk.NORMAL)
             self._set_primary("Begin calibration", True)
             self.root.update()
         except tk.TclError:
@@ -305,6 +335,7 @@ class CalibrationWindow:
         try:
             self._phase = "stage"
             self._set_video(frame)
+            draw_calibration_pose(self.pose_canvas, step.key)
             self._set_stepper(step_index, step_index)
             self._set_tracking(hand_detected, hand_ready)
             self.step_var.set(f"STEP {step_index + 1} OF {len(CALIBRATION_STEPS)}")
@@ -313,7 +344,7 @@ class CalibrationWindow:
             self.hint_var.set(step.hint)
             self.progress["value"] = max(0, min(100, progress * 100))
             self.progress_label_var.set(f"Sample capture: {round(progress * 30)} of 30")
-            self.shortcut_var.set("Space: capture   Esc: cancel")
+            self.shortcut_var.set("Space: capture   Esc: return to menu")
             if collecting and hand_ready:
                 self.status_var.set(f"Capturing… keep the pose steady ({progress:.0%})")
                 self._set_primary("Capturing…", False)
@@ -341,6 +372,7 @@ class CalibrationWindow:
         try:
             self._phase = "review"
             self._set_video(frame)
+            draw_calibration_pose(self.pose_canvas, "review")
             self._set_stepper(None, len(CALIBRATION_STEPS))
             self.tracking_var.set("✓  Four steps captured")
             self.tracking_label.configure(foreground="#059669")
@@ -352,7 +384,7 @@ class CalibrationWindow:
             self.hint_var.set("Existing settings are not replaced until you choose Save calibration.")
             self.progress["value"] = 100
             self.progress_label_var.set("4 of 4 steps complete")
-            self.shortcut_var.set("Space: save   Esc: cancel")
+            self.shortcut_var.set("Space: save   Esc: return to menu")
             self.status_var.set("Review your choice before saving.")
             self.back_button.configure(text="Redo last step", state=tk.NORMAL)
             self._set_primary("Save calibration", True)
@@ -364,7 +396,11 @@ class CalibrationWindow:
     def show_result(self, success: bool, message: str) -> None:
         if self.closed:
             return
+        if not success:
+            self.show_failure(message)
+            return
         self._phase = "result"
+        draw_calibration_pose(self.pose_canvas, "success")
         self._set_stepper(None, len(CALIBRATION_STEPS) if success else 0)
         self.step_var.set("CALIBRATION COMPLETE" if success else "CALIBRATION NOT SAVED")
         self.title_var.set("You are ready to use GestureControl" if success else "Please try again")
@@ -380,12 +416,50 @@ class CalibrationWindow:
         self.tracking_var.set("✓  Saved locally" if success else "●  Try calibration again")
         self.tracking_label.configure(foreground="#059669" if success else "#DC2626")
         self.back_button.configure(state=tk.DISABLED, text="Back")
-        self._set_primary("Done", True)
+        self._set_primary("Return to menu", True)
         self.cancel_button.configure(state=tk.DISABLED)
         try:
             self.root.update()
         except tk.TclError:
             self.closed = True
+
+    def show_failure(self, message: str) -> None:
+        """Explain a failed attempt and let the user retry without relaunching."""
+        if self.closed:
+            return
+        self._phase = "failure"
+        draw_calibration_pose(self.pose_canvas, "failure")
+        self._set_stepper(None, 0)
+        self.step_var.set("CALIBRATION NOT SAVED")
+        self.title_var.set("Calibration needs another attempt")
+        self.instruction_var.set(message)
+        self.hint_var.set(
+            "Choose Try again to restart at step 1. Make the open hand wide and the pinch clearly closed."
+        )
+        self.progress["value"] = 0
+        self.progress_label_var.set("No settings changed")
+        self.shortcut_var.set("Space: try again   Esc: return to menu")
+        self.status_var.set("Your previous calibration, if any, is still available.")
+        self.tracking_var.set("●  Ready to retry")
+        self.tracking_label.configure(foreground="#D97706")
+        self.back_button.configure(state=tk.DISABLED, text="Back")
+        self.cancel_button.configure(text="Back to menu", state=tk.NORMAL)
+        self._set_primary("Try calibration again", True)
+        try:
+            self.root.update()
+        except tk.TclError:
+            self.closed = True
+
+    def wait_for_retry_or_close(self) -> bool:
+        while not self.closed:
+            try:
+                self.root.update()
+                if self.consume_retry_request():
+                    return True
+                time.sleep(0.02)
+            except tk.TclError:
+                self.closed = True
+        return False
 
     def wait_until_closed(self) -> None:
         while not self.closed:
@@ -396,8 +470,19 @@ class CalibrationWindow:
                 self.closed = True
 
     def cancel(self) -> None:
-        self.cancelled = True
-        self.close()
+        if self.closed:
+            return
+        if self._phase == "result":
+            self.close()
+            return
+        if messagebox.askyesno(
+            "Return to GestureControl menu?",
+            "End calibration and return to the menu? Unsaved calibration progress will be lost.",
+            parent=self.root,
+            icon=messagebox.WARNING,
+        ):
+            self.cancelled = True
+            self.close()
 
     def close(self) -> None:
         if self.closed:

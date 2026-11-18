@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from calibration import CalibrationSettings, derive_settings
+from calibration import CalibrationSettings, calibration_is_valid, derive_settings
 from clicks import ClickController
 from cursor import CursorController
 from scrolling import ScrollController
@@ -64,6 +64,15 @@ class CalibrationTests(unittest.TestCase):
             values["future_option"] = True
             path.write_text(json.dumps(values))
             self.assertEqual(CalibrationSettings.load(path), settings)
+
+    def test_launcher_requires_a_complete_saved_calibration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "calibration.json"
+            self.assertFalse(calibration_is_valid(path))
+            path.write_text(json.dumps({"pinch_close": 0.2, "pinch_release": 0.4}))
+            self.assertFalse(calibration_is_valid(path))
+            CalibrationSettings().save(path)
+            self.assertTrue(calibration_is_valid(path))
 
     def test_derive_uses_medians_and_separates_thresholds(self):
         settings = derive_settings(

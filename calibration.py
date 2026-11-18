@@ -59,6 +59,23 @@ class CalibrationSettings:
             return cls()
 
 
+def calibration_is_valid(path: Path) -> bool:
+    """Return whether a complete, explicitly saved calibration is available."""
+    path = Path(path)
+    if not path.is_file():
+        return False
+    try:
+        values = json.loads(path.read_text(encoding="utf-8"))
+        required = set(CalibrationSettings.__dataclass_fields__)
+        if not required.issubset(values):
+            return False
+        known = {name: values[name] for name in required}
+        CalibrationSettings(**known).validate()
+        return True
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        return False
+
+
 def _median_point(samples):
     if not samples:
         raise ValueError("Calibration step did not collect any samples")
@@ -100,25 +117,31 @@ def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
     from calibration_window import CALIBRATION_STEPS, CalibrationWindow
     from clicks import pinch_distances
 
-    samples = {step.key: [] for step in CALIBRATION_STEPS}
     frames_per_stage = 30
-    collecting = False
-    stage_index = -1
     window = None
+    try:
+        window = CalibrationWindow()
+    except RuntimeError as error:
+        print(str(error))
+        return False
+
     camera = cv2.VideoCapture(0, cv2.CAP_AVFOUNDATION)
     if not camera.isOpened():
         camera.release()
         camera = cv2.VideoCapture(0)
-    if not camera.isOpened():
+    while not camera.isOpened():
         print("Unable to open camera for calibration.")
-        return False
-
-    try:
-        window = CalibrationWindow()
-    except RuntimeError as error:
+        window.show_failure(
+            "The camera could not be opened. Check System Settings > Privacy & Security > Camera."
+        )
+        if not window.wait_for_retry_or_close():
+            window.close()
+            return False
         camera.release()
-        print(str(error))
-        return False
+        camera = cv2.VideoCapture(0, cv2.CAP_AVFOUNDATION)
+        if not camera.isOpened():
+            camera.release()
+            camera = cv2.VideoCapture(0)
 
     vision = mp.tasks.vision
     drawing = vision.drawing_utils
@@ -135,112 +158,131 @@ def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
     try:
         with vision.HandLandmarker.create_from_options(options) as detector:
             while True:
-                ok, frame = camera.read()
-                if not ok:
-                    return False
-                frame = cv2.flip(frame, 1)
-                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                timestamp_ms = max(time.monotonic_ns() // 1_000_000, last_timestamp_ms + 1)
-                last_timestamp_ms = timestamp_ms
-                result = detector.detect_for_video(
-                    mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), timestamp_ms
-                )
+                samples = {step.key: [] for step in CALIBRATION_STEPS}
+                collecting = False
+                stage_index = -1
 
-                hand_detected = bool(result.hand_landmarks)
-                pose = (
-                    classify_pose(result.hand_world_landmarks[0])
-                    if result.hand_world_landmarks else None
-                )
-
-                if result.hand_landmarks:
-                    for landmarks in result.hand_landmarks:
-                        drawing.draw_landmarks(
-                            frame,
-                            landmarks,
-                            vision.HandLandmarksConnections.HAND_CONNECTIONS,
-                            drawing_styles.get_default_hand_landmarks_style(),
-                            drawing_styles.get_default_hand_connections_style(),
-                        )
-
-                if stage_index < 0:
-                    window.update_intro(frame, hand_detected)
-                    if window.cancelled:
+                while True:
+                    ok, frame = camera.read()
+                    if not ok:
+                        window.show_failure("The camera stopped providing frames.")
+                        if window.wait_for_retry_or_close():
+                            camera.release()
+                            camera = cv2.VideoCapture(0, cv2.CAP_AVFOUNDATION)
+                            if not camera.isOpened():
+                                camera.release()
+                                camera = cv2.VideoCapture(0)
+                            samples = {step.key: [] for step in CALIBRATION_STEPS}
+                            collecting = False
+                            stage_index = -1
+                            continue
                         return False
-                    if window.consume_begin_request():
-                        stage_index = 0
-                    continue
+                    frame = cv2.flip(frame, 1)
+                    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                    timestamp_ms = max(time.monotonic_ns() // 1_000_000, last_timestamp_ms + 1)
+                    last_timestamp_ms = timestamp_ms
+                    result = detector.detect_for_video(
+                        mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), timestamp_ms
+                    )
 
-                if stage_index >= len(CALIBRATION_STEPS):
-                    window.update_review(frame)
-                    if window.cancelled:
-                        return False
-                    if window.consume_back_request():
-                        stage_index = len(CALIBRATION_STEPS) - 1
-                        samples[CALIBRATION_STEPS[stage_index].key].clear()
-                        collecting = False
-                    elif window.consume_save_request():
-                        break
-                    continue
+                    hand_detected = bool(result.hand_landmarks)
+                    pose = (
+                        classify_pose(result.hand_world_landmarks[0])
+                        if result.hand_world_landmarks else None
+                    )
 
-                step = CALIBRATION_STEPS[stage_index]
-                name = step.key
-                valid_sample = None
-                readiness_message = "Show one hand clearly in the camera."
-                if hand_detected and result.hand_world_landmarks:
-                    if step.expected_pose == "pointing" and pose == "pointing":
-                        tip = result.hand_landmarks[0][8]
-                        valid_sample = (tip.x, tip.y)
-                    elif step.expected_pose == "open_palm" and pose == "open_palm":
-                        valid_sample = pinch_distances(result.hand_world_landmarks[0])
-                    elif step.expected_pose == "pinch":
-                        distances = pinch_distances(result.hand_world_landmarks[0])
-                        index_distance, middle_distance = distances
-                        if index_distance < 0.45 and middle_distance - index_distance > 0.08:
-                            valid_sample = distances
-                    if valid_sample is None:
-                        readiness_message = step.waiting_message
-                if collecting and valid_sample is not None:
-                    samples[name].append(valid_sample)
-                    if len(samples[name]) >= frames_per_stage:
-                        collecting = False
-                        stage_index += 1
+                    if result.hand_landmarks:
+                        for landmarks in result.hand_landmarks:
+                            drawing.draw_landmarks(
+                                frame,
+                                landmarks,
+                                vision.HandLandmarksConnections.HAND_CONNECTIONS,
+                                drawing_styles.get_default_hand_landmarks_style(),
+                                drawing_styles.get_default_hand_connections_style(),
+                            )
+
+                    if stage_index < 0:
+                        window.update_intro(frame, hand_detected)
+                        if window.cancelled:
+                            return False
+                        if window.consume_begin_request():
+                            stage_index = 0
                         continue
 
-                progress = len(samples[name]) / frames_per_stage
-                window.update_stage(
-                    frame,
-                    step_index=stage_index,
-                    step=step,
-                    collecting=collecting,
-                    progress=progress,
-                    hand_detected=hand_detected,
-                    hand_ready=valid_sample is not None,
-                    readiness_message=readiness_message,
-                )
-                if window.cancelled:
+                    if stage_index >= len(CALIBRATION_STEPS):
+                        window.update_review(frame)
+                        if window.cancelled:
+                            return False
+                        if window.consume_back_request():
+                            stage_index = len(CALIBRATION_STEPS) - 1
+                            samples[CALIBRATION_STEPS[stage_index].key].clear()
+                            collecting = False
+                        elif window.consume_save_request():
+                            break
+                        continue
+
+                    step = CALIBRATION_STEPS[stage_index]
+                    name = step.key
+                    valid_sample = None
+                    readiness_message = "Show one hand clearly in the camera."
+                    if hand_detected and result.hand_world_landmarks:
+                        if step.expected_pose == "pointing" and pose == "pointing":
+                            tip = result.hand_landmarks[0][8]
+                            valid_sample = (tip.x, tip.y)
+                        elif step.expected_pose == "open_palm" and pose == "open_palm":
+                            valid_sample = pinch_distances(result.hand_world_landmarks[0])
+                        elif step.expected_pose == "pinch":
+                            distances = pinch_distances(result.hand_world_landmarks[0])
+                            index_distance, middle_distance = distances
+                            if index_distance < 0.45 and middle_distance - index_distance > 0.08:
+                                valid_sample = distances
+                        if valid_sample is None:
+                            readiness_message = step.waiting_message
+                    if collecting and valid_sample is not None:
+                        samples[name].append(valid_sample)
+                        if len(samples[name]) >= frames_per_stage:
+                            collecting = False
+                            stage_index += 1
+                            continue
+
+                    progress = len(samples[name]) / frames_per_stage
+                    window.update_stage(
+                        frame,
+                        step_index=stage_index,
+                        step=step,
+                        collecting=collecting,
+                        progress=progress,
+                        hand_detected=hand_detected,
+                        hand_ready=valid_sample is not None,
+                        readiness_message=readiness_message,
+                    )
+                    if window.cancelled:
+                        return False
+                    if window.consume_back_request() and not collecting:
+                        if stage_index == 0:
+                            stage_index = -1
+                        else:
+                            stage_index -= 1
+                            samples[CALIBRATION_STEPS[stage_index].key].clear()
+                        continue
+                    if window.consume_capture_request() and valid_sample is not None and not collecting:
+                        samples[name].clear()
+                        collecting = True
+
+                try:
+                    settings = derive_settings(**samples)
+                except ValueError as error:
+                    print(f"Calibration failed: {error}")
+                    window.show_failure(str(error))
+                    if window.wait_for_retry_or_close():
+                        continue
                     return False
-                if window.consume_back_request() and not collecting:
-                    if stage_index == 0:
-                        stage_index = -1
-                    else:
-                        stage_index -= 1
-                        samples[CALIBRATION_STEPS[stage_index].key].clear()
-                    continue
-                if window.consume_capture_request() and valid_sample is not None and not collecting:
-                    samples[name].clear()
-                    collecting = True
-        settings = derive_settings(**samples)
-        settings.save(output_path)
-        print(f"Calibration saved to {output_path}")
-        window.show_result(True, "Your movement area and pinch thresholds have been calibrated.")
-        window.wait_until_closed()
-        return True
-    except ValueError as error:
-        print(f"Calibration failed: {error}")
-        if window is not None and not window.closed:
-            window.show_result(False, str(error))
-            window.wait_until_closed()
-        return False
+
+                settings.save(output_path)
+                print(f"Calibration saved to {output_path}")
+                window.show_result(True, "Your movement area and pinch thresholds have been calibrated.")
+                window.wait_until_closed()
+                return True
     finally:
         camera.release()
         if window is not None:

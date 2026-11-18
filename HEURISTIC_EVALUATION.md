@@ -13,6 +13,10 @@ minor, 3 is major, and 4 is a usability catastrophe.
 | Recognition rather than recall | Users had to remember how many steps remained and which poses were required. | 2 | Added labeled step markers and pose-specific correction messages. |
 | Match with the real world | Generic “show one hand” feedback did not explain why a detected pose was rejected. | 2 | Feedback now names the needed correction, such as extending only the index finger. |
 | Help users recover from errors | A poor capture could only be corrected by cancelling and restarting the entire wizard. | 3 | Users can return to earlier steps or redo the final step without losing all progress. |
+| Help users recover from errors | A failed final validation closed the workflow and required another terminal command. | 3 | Failure now remains in the wizard with an explanation and a Try calibration again action that restarts at step 1. |
+| Error prevention | Gesture control could start with missing or invalid device-specific calibration. | 3 | The single-entry launcher disables Start gesture control until a complete valid calibration is saved. |
+| User control and freedom | Closing calibration or the live preview immediately ended the current activity. | 3 | Back-to-menu and window-close actions now ask for confirmation before discarding progress or deactivating control. |
+| Recognition rather than recall | Text described the expected calibration poses, but users had no visual reference. | 2 | Added custom programmatic pose diagrams for every step, review, success, and failure state. |
 | Aesthetic and minimalist design | The maximized layout separated related actions across a very wide panel and left substantial unused space. | 2 | Related actions are grouped together, copy is shortened, and status information is organized into a compact hierarchy. |
 | Help and documentation | Keyboard controls and local camera-data handling were not prominent. | 1 | Added persistent Space/Esc hints and a clear statement that frames remain local and are not saved. |
 

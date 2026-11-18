@@ -1,8 +1,7 @@
-"""Display webcam hand landmarks for the GestureControl prototype.
+"""Single-entry launcher and gesture-control runtime.
 
-An active pointing gesture moves the cursor with time-based smoothing.
-A short thumb + index pinch left-clicks; holding the same pinch right-clicks.
-Two fingers scroll vertically; three fingers swipe between macOS workspaces.
+The launcher requires device-specific calibration before enabling gesture
+control and returns after calibration or a live control session ends.
 """
 
 from __future__ import annotations
@@ -21,7 +20,8 @@ from clicks import ClickController
 from scrolling import ScrollController
 from workspace_swipe import WorkspaceSwipeController
 from event_log import EventLog, LoggedMouse
-from calibration import CalibrationSettings, run_guided_calibration
+from calibration import CalibrationSettings, calibration_is_valid, run_guided_calibration
+from launcher_window import show_launcher
 from preview_window import FloatingPreview
 
 
@@ -49,14 +49,8 @@ def parse_args(argv=None):
     return parser.parse_args(argv)
 
 
-def main(argv=None) -> int:
-    args = parse_args(argv)
-    if not MODEL_PATH.is_file():
-        print("Missing hand_landmarker.task. Follow the model download step in README.md.", file=sys.stderr)
-        return 1
-    if args.calibrate:
-        return 0 if run_guided_calibration(MODEL_PATH, CALIBRATION_PATH) else 1
-
+def run_gesture_control() -> int:
+    """Run one gesture-control session, then return to the launcher."""
     settings = CalibrationSettings.load(CALIBRATION_PATH)
     try:
         import pyautogui
@@ -258,6 +252,34 @@ def main(argv=None) -> int:
                 cv2.destroyAllWindows()
 
     return 0
+
+
+def main(argv=None) -> int:
+    """Open the single-entry launcher and coordinate application modes."""
+    args = parse_args(argv)
+    if not MODEL_PATH.is_file():
+        print("Missing hand_landmarker.task. Follow the model download step in README.md.", file=sys.stderr)
+        return 1
+
+    if args.calibrate:
+        run_guided_calibration(MODEL_PATH, CALIBRATION_PATH)
+
+    while True:
+        try:
+            choice = show_launcher(calibration_is_valid(CALIBRATION_PATH))
+        except RuntimeError as error:
+            print(str(error), file=sys.stderr)
+            return 1
+
+        if choice == "exit":
+            return 0
+        if choice == "calibrate":
+            run_guided_calibration(MODEL_PATH, CALIBRATION_PATH)
+            continue
+        if choice == "start":
+            if not calibration_is_valid(CALIBRATION_PATH):
+                continue
+            run_gesture_control()
 
 
 if __name__ == "__main__":
