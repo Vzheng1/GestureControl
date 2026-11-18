@@ -96,6 +96,7 @@ def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
     import cv2
     import mediapipe as mp
 
+    from activation import classify_pose
     from calibration_window import CALIBRATION_STEPS, CalibrationWindow
     from clicks import pinch_distances
 
@@ -133,7 +134,7 @@ def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
     last_timestamp_ms = -1
     try:
         with vision.HandLandmarker.create_from_options(options) as detector:
-            while stage_index < len(CALIBRATION_STEPS):
+            while True:
                 ok, frame = camera.read()
                 if not ok:
                     return False
@@ -143,6 +144,12 @@ def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
                 last_timestamp_ms = timestamp_ms
                 result = detector.detect_for_video(
                     mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), timestamp_ms
+                )
+
+                hand_detected = bool(result.hand_landmarks)
+                pose = (
+                    classify_pose(result.hand_world_landmarks[0])
+                    if result.hand_world_landmarks else None
                 )
 
                 if result.hand_landmarks:
@@ -156,29 +163,47 @@ def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
                         )
 
                 if stage_index < 0:
-                    window.update_intro(frame)
+                    window.update_intro(frame, hand_detected)
                     if window.cancelled:
                         return False
                     if window.consume_begin_request():
                         stage_index = 0
                     continue
 
+                if stage_index >= len(CALIBRATION_STEPS):
+                    window.update_review(frame)
+                    if window.cancelled:
+                        return False
+                    if window.consume_back_request():
+                        stage_index = len(CALIBRATION_STEPS) - 1
+                        samples[CALIBRATION_STEPS[stage_index].key].clear()
+                        collecting = False
+                    elif window.consume_save_request():
+                        break
+                    continue
+
                 step = CALIBRATION_STEPS[stage_index]
                 name = step.key
                 valid_sample = None
-                if result.hand_landmarks:
-                    if name.startswith("cursor_"):
+                readiness_message = "Show one hand clearly in the camera."
+                if hand_detected and result.hand_world_landmarks:
+                    if step.expected_pose == "pointing" and pose == "pointing":
                         tip = result.hand_landmarks[0][8]
                         valid_sample = (tip.x, tip.y)
-                    elif result.hand_world_landmarks:
+                    elif step.expected_pose == "open_palm" and pose == "open_palm":
                         valid_sample = pinch_distances(result.hand_world_landmarks[0])
+                    elif step.expected_pose == "pinch":
+                        distances = pinch_distances(result.hand_world_landmarks[0])
+                        index_distance, middle_distance = distances
+                        if index_distance < 0.45 and middle_distance - index_distance > 0.08:
+                            valid_sample = distances
+                    if valid_sample is None:
+                        readiness_message = step.waiting_message
                 if collecting and valid_sample is not None:
                     samples[name].append(valid_sample)
                     if len(samples[name]) >= frames_per_stage:
                         collecting = False
                         stage_index += 1
-                        if stage_index >= len(CALIBRATION_STEPS):
-                            break
                         continue
 
                 progress = len(samples[name]) / frames_per_stage
@@ -188,10 +213,19 @@ def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
                     step=step,
                     collecting=collecting,
                     progress=progress,
+                    hand_detected=hand_detected,
                     hand_ready=valid_sample is not None,
+                    readiness_message=readiness_message,
                 )
                 if window.cancelled:
                     return False
+                if window.consume_back_request() and not collecting:
+                    if stage_index == 0:
+                        stage_index = -1
+                    else:
+                        stage_index -= 1
+                        samples[CALIBRATION_STEPS[stage_index].key].clear()
+                    continue
                 if window.consume_capture_request() and valid_sample is not None and not collecting:
                     samples[name].clear()
                     collecting = True

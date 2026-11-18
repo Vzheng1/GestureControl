@@ -78,10 +78,17 @@ The wizard guides the user through four stages:
 4. Hold a thumb–index pinch while keeping the middle finger away.
 
 Select **Capture this pose** or press Space to collect 30 valid frames for each
-stage. The capture button remains disabled until a hand is detected. Esc, Q, or
-**Cancel** exits without replacing existing settings. Medians reduce landmark
-jitter. Pinch distances are normalized by palm length, and separate
-close/release thresholds provide hysteresis.
+stage. The capture button remains disabled until the requested pointing,
+open-hand, or pinch pose is recognized. A four-step tracker, sample counter, and
+hand-status message show progress. **Back** repeats an earlier stage, and a
+review screen allows the final pinch to be repeated before **Save calibration**
+replaces existing settings. Esc, Q, or **Cancel** exits without saving. Medians
+reduce landmark jitter. Pinch distances are normalized by palm length, and
+separate close/release thresholds provide hysteresis.
+
+The interface was inspected using Nielsen's usability heuristics. Findings,
+severity ratings, and the resulting design changes are documented in
+[`HEURISTIC_EVALUATION.md`](HEURISTIC_EVALUATION.md).
 
 Successful calibration creates local `calibration.json`. The file is excluded
 from Git because it is specific to the user and physical setup. Missing,
@@ -180,6 +187,7 @@ Tests cover:
 - Vertical-only scrolling
 - Three-finger workspace swipes, direction, and rearming
 - Calibration derivation, persistence, validation, and controller settings
+- Calibration step content and expected-pose requirements
 - Event logging and logging failure isolation
 
 Camera quality, macOS permissions, and real operating-system behavior require
@@ -187,16 +195,12 @@ manual testing on a MacBook.
 
 ## Planned evaluation
 
-Compare GestureControl with the MacBook trackpad using a within-participant
-study. Tasks should separately measure cursor targeting, left-click,
-right-click, vertical scrolling, and workspace switching. Record completion
-time, success rate, retries, false activations, unintended actions, workload,
-usability, and preference. Include a no-action period to measure accidental
-activation from incidental hand movement.
-
-Use the term **contact-constrained condition** for temporary study conditions.
-A simulated condition should not be presented as equivalent to the experience
-of a person with a motor impairment.
+The primary evaluation is a task-based heuristic inspection of calibration and
+normal operation. Reviewers complete cursor, click, right-click, scroll, and
+workspace-switch tasks; identify violations of visibility, user control,
+consistency, recognition, error prevention, and recovery; and assign each issue
+a 0–4 severity rating. A short think-aloud pilot can supplement the inspection,
+but should not be presented as statistically significant user-study evidence.
 
 ## Current status
 

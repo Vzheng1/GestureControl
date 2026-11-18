@@ -1,0 +1,25 @@
+# Calibration Interface Heuristic Evaluation
+
+This inspection evaluates the calibration wizard against Nielsen's usability
+heuristics. Severity uses a 0–4 scale: 0 is not a problem, 1 is cosmetic, 2 is
+minor, 3 is major, and 4 is a usability catastrophe.
+
+| Heuristic | Observed issue | Severity | Implemented improvement |
+| --- | --- | ---: | --- |
+| Visibility of system status | The interface showed only the current step and an empty progress bar, so overall progress was unclear. | 2 | Added a persistent four-step tracker, sample count, capture percentage, and hand-status indicator. |
+| Error prevention | Capture became available for any detected hand, even when the requested pointing, open-hand, or pinch pose was incorrect. | 3 | Added pose-specific validation and pauses capture when the required pose is lost. |
+| User control and freedom | Completed steps advanced immediately and the final capture was saved without a review point. | 3 | Added Back, Redo last step, a review screen, and explicit Save calibration confirmation. |
+| Consistency and standards | The white primary-button text became difficult to read because macOS rendered a native light button instead of the requested background color. | 3 | Uses dark text, a visible focus border, native-compatible states, and grouped actions. |
+| Recognition rather than recall | Users had to remember how many steps remained and which poses were required. | 2 | Added labeled step markers and pose-specific correction messages. |
+| Match with the real world | Generic “show one hand” feedback did not explain why a detected pose was rejected. | 2 | Feedback now names the needed correction, such as extending only the index finger. |
+| Help users recover from errors | A poor capture could only be corrected by cancelling and restarting the entire wizard. | 3 | Users can return to earlier steps or redo the final step without losing all progress. |
+| Aesthetic and minimalist design | The maximized layout separated related actions across a very wide panel and left substantial unused space. | 2 | Related actions are grouped together, copy is shortened, and status information is organized into a compact hierarchy. |
+| Help and documentation | Keyboard controls and local camera-data handling were not prominent. | 1 | Added persistent Space/Esc hints and a clear statement that frames remain local and are not saved. |
+
+## Evaluation scope
+
+This is an expert heuristic inspection, not a participant usability study. It
+identifies likely usability problems and supports iterative redesign, but it
+does not measure task performance or prove that all users will understand the
+interface. A short think-aloud pilot remains useful for detecting issues that
+the evaluator may miss.
