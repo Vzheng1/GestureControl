@@ -42,6 +42,7 @@ class FloatingPreview:
         self._closed = False
         self._guide_visible = True
         self._photo = None
+        self._mac_window_configured = False
         self.root.title(WINDOW_TITLE)
         self.root.configure(background="#111827")
         self.root.resizable(True, True)
@@ -120,6 +121,16 @@ class FloatingPreview:
 
         self.guide_frame = tk.Frame(self.root, background="#F9FAFB", padx=12, pady=8)
         self.guide_frame.pack(side=tk.TOP, fill=tk.X)
+        tk.Label(
+            self.guide_frame,
+            text="START: Hold an open palm for 1 second to activate",
+            anchor="w",
+            background="#EEF2FF",
+            foreground="#3730A3",
+            font=("Helvetica Neue", 10, "bold"),
+            padx=8,
+            pady=5,
+        ).pack(fill=tk.X, pady=(0, 5))
         for action, gesture in GESTURE_GUIDE:
             row = tk.Frame(self.guide_frame, background="#F9FAFB", pady=2)
             row.pack(fill=tk.X)
@@ -147,6 +158,7 @@ class FloatingPreview:
         self.root.geometry(f"420x520+{x}+55")
         self.root.update()
         self._configure_macos_window()
+        self.root.after(400, self._configure_macos_window)
 
     @property
     def closed(self) -> bool:
@@ -158,23 +170,37 @@ class FloatingPreview:
             return
         try:
             from AppKit import (
-                NSApp,
+                NSApplication,
                 NSFloatingWindowLevel,
                 NSWindowCollectionBehaviorCanJoinAllSpaces,
                 NSWindowCollectionBehaviorFullScreenAuxiliary,
             )
 
-            for window in NSApp().windows():
+            for window in NSApplication.sharedApplication().windows():
                 if str(window.title()) == WINDOW_TITLE:
                     window.setLevel_(NSFloatingWindowLevel)
                     window.setCollectionBehavior_(
-                        NSWindowCollectionBehaviorCanJoinAllSpaces
+                        window.collectionBehavior()
+                        | NSWindowCollectionBehaviorCanJoinAllSpaces
                         | NSWindowCollectionBehaviorFullScreenAuxiliary
                     )
+                    window.setHidesOnDeactivate_(False)
+                    window.orderFrontRegardless()
+                    self._mac_window_configured = True
                     break
         except (ImportError, AttributeError, RuntimeError):
             # Tk's topmost setting still works when optional Cocoa access is absent.
             pass
+
+    def process_events(self) -> None:
+        """Process controls without paying the cost of redrawing a frame."""
+        if self._closed:
+            return
+        try:
+            self.root.update_idletasks()
+            self.root.update()
+        except tk.TclError:
+            self._closed = True
 
     def toggle_guide(self) -> None:
         """Show or hide the gesture reference and adjust the window height."""
@@ -215,7 +241,9 @@ class FloatingPreview:
                 width, height = 420, 236
 
             source = Image.fromarray(frame[:, :, ::-1].copy())
-            fitted = ImageOps.contain(source, (width, height), Image.Resampling.LANCZOS)
+            # Bilinear scaling is visually sufficient for a small diagnostic
+            # preview and much cheaper than a full Lanczos resize every frame.
+            fitted = ImageOps.contain(source, (width, height), Image.Resampling.BILINEAR)
             canvas = Image.new("RGB", (width, height), "#05070B")
             offset = ((width - fitted.width) // 2, (height - fitted.height) // 2)
             canvas.paste(fitted, offset)
@@ -225,7 +253,7 @@ class FloatingPreview:
             self.status_label.configure(foreground="#34D399" if active else "#F87171")
             self.pose_var.set(format_pose(pose))
             self.progress_var.set(f"{progress:.0%}" if progress > 0 else "")
-            self.root.update()
+            self.process_events()
         except tk.TclError:
             self._closed = True
 

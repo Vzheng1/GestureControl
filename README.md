@@ -152,8 +152,8 @@ full-size instruction screen. The preview:
 - Includes a **Hide gestures / Show gestures** control beneath the video.
 - Includes **Back to menu** at all times.
 - Keeps the five supported gestures in a collapsible reference list.
-- Follows the user across macOS Spaces when the Cocoa window integration is
-  available.
+- Follows the user across macOS Spaces and full-screen applications through
+  the installed Cocoa window integration.
 
 Choosing **Back to menu**, closing the preview, or pressing Esc/Q while it has
 keyboard focus opens a confirmation dialog. Confirming deactivates all gesture
@@ -169,10 +169,16 @@ preview away from the area being targeted so it does not cover browser controls.
 - Moving the physical pointer into a primary-screen corner triggers PyAutoGUI's
   fail-safe on the next generated action.
 
+The session intentionally begins inactive. The preview displays **INACTIVE ·
+Hold open palm 1 sec** and repeats that instruction above the gesture list so
+the required activation step is visible without opening this README.
+
 ### Cursor movement
 
 Extend only the index finger. The calibrated camera region maps to the primary
-display with time-based smoothing. Other poses pause movement.
+display with time-based smoothing. Other poses pause movement. The runtime uses
+a low-latency filter and bridges very short landmark dropouts so normal tracking
+jitter does not repeatedly stop and restart the pointer.
 
 ### Left- and right-click
 
@@ -236,6 +242,25 @@ Tests cover:
 Camera quality, macOS permissions, and real operating-system behavior require
 manual testing on a MacBook.
 
+## Runtime troubleshooting
+
+If the hand landmarks appear but actions do not occur, first check the status
+at the top of the preview. GestureControl starts inactive; hold an open palm
+until the status changes to **ACTIVE**, then perform a navigation gesture. The
+pose label identifies what the detector currently recognizes.
+
+If landmarks do not appear, improve front lighting, keep the complete hand in
+frame, and confirm Camera permission. If landmarks appear and the status is
+active but macOS ignores cursor, click, or keyboard actions, confirm
+Accessibility permission for the exact Terminal or IDE that launched Python.
+After changing a privacy permission, fully quit and reopen that application.
+
+The runtime processes a 640-pixel camera feed and renders the picture-in-picture
+preview at 15 FPS independently from gesture dispatch. This prevents preview
+resizing from delaying cursor updates. Cocoa support keeps the preview above
+normal windows and visible across Spaces; rerun `python -m pip install -r
+requirements.txt` after updating so that macOS dependency is present.
+
 ## Planned evaluation
 
 The primary evaluation is a task-based heuristic inspection of calibration and
@@ -250,5 +275,6 @@ but should not be presented as statistically significant user-study evidence.
 The reduced five-function gesture set, single-entry home screen, first-time
 calibration gate, retryable illustrated calibration wizard, confirmation
 dialogs, resizable floating preview, collapsible gesture guide, local event
-logging, and 46 unit tests are implemented. Live MacBook verification, pilot
+logging, low-latency preview processing, stabilized pose recognition, and 47
+unit tests are implemented. Live MacBook verification, pilot
 heuristic inspection, and the final research report remain.

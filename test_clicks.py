@@ -70,7 +70,7 @@ class ClickTests(unittest.TestCase):
                 elif reason == "stall":
                     self.update(1.0, index=0.1)
                 elif reason == "fist":
-                    self.update(0.30, index=0.1, pose="fist")
+                    self.update(0.30, index=0.1, middle=0.1, pose="fist")
                 else:
                     self.update(0.30, index=0.1, active=False)
                 self.update(1.10)

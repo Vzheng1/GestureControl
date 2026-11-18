@@ -73,7 +73,7 @@ class CursorTests(unittest.TestCase):
         self.cursor.update(True, "pointing", self.tip, 0.3)
         self.assertEqual(self.mouse.location, (100, 100))
         self.cursor.update(True, "pointing", self.tip, 0.31)
-        self.assertLess(self.mouse.location[0], 250)
+        self.assertLess(self.mouse.location[0], 350)
 
     def test_invalid_coordinates_and_stalls_do_not_move(self):
         self.cursor.update(True, "pointing", self.tip, 0)

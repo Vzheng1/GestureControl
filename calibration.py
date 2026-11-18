@@ -15,7 +15,7 @@ class CalibrationSettings:
     cursor_top: float = 0.15
     cursor_right: float = 0.85
     cursor_bottom: float = 0.85
-    smoothing_seconds: float = 0.08
+    smoothing_seconds: float = 0.045
     pinch_close: float = 0.25
     pinch_release: float = 0.40
     scroll_dead_zone: float = 0.025
@@ -150,9 +150,9 @@ def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
         base_options=mp.tasks.BaseOptions(model_asset_path=str(model_path)),
         running_mode=vision.RunningMode.VIDEO,
         num_hands=1,
-        min_hand_detection_confidence=0.6,
-        min_hand_presence_confidence=0.6,
-        min_tracking_confidence=0.6,
+        min_hand_detection_confidence=0.5,
+        min_hand_presence_confidence=0.5,
+        min_tracking_confidence=0.5,
     )
     last_timestamp_ms = -1
     try:

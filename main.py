@@ -14,7 +14,7 @@ from pathlib import Path
 import cv2
 import mediapipe as mp
 
-from activation import ActivationState, classify_pose
+from activation import ActivationState, PoseStabilizer, classify_pose
 from cursor import CursorController
 from clicks import ClickController
 from scrolling import ScrollController
@@ -63,7 +63,9 @@ def run_gesture_control() -> int:
         pyautogui,
         bounds=(settings.cursor_left, settings.cursor_top,
                 settings.cursor_right, settings.cursor_bottom),
-        smoothing_seconds=settings.smoothing_seconds,
+        # Older calibration files stored a slower 80 ms filter.  Cap it so
+        # existing users receive the responsive runtime without recalibrating.
+        smoothing_seconds=min(settings.smoothing_seconds, 0.05),
     )
     clicks = ClickController(
         pyautogui, close=settings.pinch_close, release=settings.pinch_release
@@ -76,6 +78,7 @@ def run_gesture_control() -> int:
     click_feedback = ""
     feedback_until = 0.0
     activation = ActivationState()
+    pose_stabilizer = PoseStabilizer()
 
     camera = open_camera()
 
@@ -87,8 +90,11 @@ def run_gesture_control() -> int:
         )
         return 1
 
-    camera.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-    camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+    # The preview is intentionally small.  Processing 720p frames only adds
+    # latency, so use a detector-friendly resolution and discard stale frames.
+    camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+    camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 360)
+    camera.set(cv2.CAP_PROP_BUFFERSIZE, 1)
 
     try:
         preview = FloatingPreview()
@@ -105,6 +111,7 @@ def run_gesture_control() -> int:
     mouse = LoggedMouse(pyautogui, log)
     cursor.backend = clicks.backend = scrolling.backend = workspace_swipe.backend = mouse
     exit_reason = "normal"
+    next_preview_at = 0.0
     print(f"Event log: {log.path}" if log.enabled else "Event logging unavailable")
 
     try:
@@ -112,9 +119,9 @@ def run_gesture_control() -> int:
             base_options=mp.tasks.BaseOptions(model_asset_path=str(MODEL_PATH)),
             running_mode=vision.RunningMode.VIDEO,
             num_hands=1,
-            min_hand_detection_confidence=0.6,
-            min_hand_presence_confidence=0.6,
-            min_tracking_confidence=0.6,
+            min_hand_detection_confidence=0.5,
+            min_hand_presence_confidence=0.5,
+            min_tracking_confidence=0.5,
         )
         last_timestamp_ms = -1
         with vision.HandLandmarker.create_from_options(options) as hands:
@@ -137,12 +144,13 @@ def run_gesture_control() -> int:
                     timestamp_ms,
                 )
 
-                hand_detected = bool(results.hand_landmarks)
-                pose = (
+                now = time.monotonic()
+                hand_detected = bool(results.hand_landmarks and results.hand_world_landmarks)
+                raw_pose = (
                     classify_pose(results.hand_world_landmarks[0])
                     if hand_detected else None
                 )
-                now = time.monotonic()
+                pose = pose_stabilizer.update(raw_pose, hand_detected, now)
                 activation.update(pose, hand_detected, now)
                 log.changed("tracking", hand_detected)
                 log.changed("pose", pose)
@@ -207,7 +215,7 @@ def run_gesture_control() -> int:
                 mode = ("moving" if moving else "scroll_vertical" if scrolling.axis
                         else f"workspace_{swiped}" if swiped else "idle")
                 log.changed("mode", mode)
-                status = "ACTIVE" if activation.active else "INACTIVE"
+                status = "ACTIVE" if activation.active else "INACTIVE · Hold open palm 1 sec"
                 if moving:
                     status += " · Moving cursor"
                 elif scrolling.axis:
@@ -218,14 +226,22 @@ def run_gesture_control() -> int:
                     status += f" · {click_feedback}"
                 if not hand_detected:
                     status = "INACTIVE · Show one hand"
+                elif activation.active and pose is None:
+                    status = "ACTIVE · Gesture not recognized"
                 progress = max(activation.progress, clicks.right_click_progress)
-                preview.update_frame(
-                    frame,
-                    status=status,
-                    active=activation.active,
-                    pose=pose,
-                    progress=progress,
-                )
+                # Gesture detection and cursor dispatch must not wait for PIL
+                # resizing/Tk drawing.  Keep UI events responsive every loop,
+                # but render the small preview at a stable 15 FPS.
+                preview.process_events()
+                if now >= next_preview_at:
+                    preview.update_frame(
+                        frame,
+                        status=status,
+                        active=activation.active,
+                        pose=pose,
+                        progress=progress,
+                    )
+                    next_preview_at = now + 1 / 15
 
                 if preview.closed:
                     exit_reason = "keyboard_exit"

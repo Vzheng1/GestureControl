@@ -78,11 +78,11 @@ class ClickController:
             return result
 
         self._release_started = None
-        valid_pinch = (
-            pose != "fist"
-            and index_distance <= self.close
-            and middle_distance >= self.release
-        )
+        # Pinch geometry is more reliable than the whole-hand pose while the
+        # index finger is folded.  Requiring pose != "fist" caused otherwise
+        # valid pinches to be cancelled by a single classification wobble.
+        # A true fist remains excluded because the middle finger is also close.
+        valid_pinch = index_distance <= self.close and middle_distance >= self.release
         if not valid_pinch:
             self._pinch_started = None
             self._right_fired = False

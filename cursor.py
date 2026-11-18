@@ -4,7 +4,7 @@ from math import exp, isfinite
 
 
 class CursorController:
-    def __init__(self, backend, margin=0.15, smoothing_seconds=0.08, bounds=None):
+    def __init__(self, backend, margin=0.15, smoothing_seconds=0.045, bounds=None):
         if bounds is None:
             bounds = (margin, margin, 1 - margin, 1 - margin)
         left, top, right, bottom = bounds
