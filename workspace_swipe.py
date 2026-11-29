@@ -1,4 +1,4 @@
-"""Three-finger horizontal swipes for switching macOS workspaces."""
+"""Open-palm horizontal swipes for switching macOS workspaces."""
 
 from math import isfinite
 
@@ -18,6 +18,12 @@ class WorkspaceSwipeController:
         self._start_time = None
         self._origin = None
         self._last_time = None
+        self._release_started = None
+
+    def require_release(self):
+        """Prevent an activation palm from immediately becoming a swipe."""
+        self._armed = False
+        self._start_time = self._origin = self._last_time = None
         self._release_started = None
 
     def update(self, enabled, point, now):

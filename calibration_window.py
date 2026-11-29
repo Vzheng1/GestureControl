@@ -20,6 +20,7 @@ class CalibrationStep:
     hint: str
     expected_pose: str
     waiting_message: str
+    capture_kind: str = "pose"
 
 
 CALIBRATION_STEPS = (
@@ -46,6 +47,30 @@ CALIBRATION_STEPS = (
         "Touch your thumb and index finger together while keeping the middle finger away.",
         "Hold the pose steadily until the capture finishes.",
         "pinch", "Pinch thumb and index while keeping the middle finger away.",
+    ),
+    CalibrationStep(
+        "left_click_test", "Left click", "Test a normal click",
+        "Start with your fingers apart, then make one quick thumb–index pinch and release.",
+        "A normal click is recognized when the pinch is brief and clearly released.",
+        "pinch", "Keep one hand visible, then select Test this gesture.", "quick_pinch",
+    ),
+    CalibrationStep(
+        "right_click_test", "Right click", "Test a right-click",
+        "Start with your fingers apart, then hold a thumb–index pinch until the progress completes.",
+        "Keep the middle finger away from the thumb while holding for about 0.7 seconds.",
+        "pinch", "Keep one hand visible, then select Test this gesture.", "hold_pinch",
+    ),
+    CalibrationStep(
+        "scroll_test", "Scroll", "Test vertical scrolling",
+        "Extend your index and middle fingers, then move your hand clearly up or down.",
+        "Keep the movement mostly vertical; diagonal movement will not pass the check.",
+        "two_fingers", "Extend only your index and middle fingers.", "vertical_motion",
+    ),
+    CalibrationStep(
+        "workspace_swipe_test", "Swipe", "Test workspace switching",
+        "Show an open palm, then make one clear horizontal swipe left or right.",
+        "Keep the movement mostly horizontal. This replaces the harder three-finger pose.",
+        "open_palm", "Show an open palm before beginning the swipe.", "horizontal_motion",
     ),
 )
 
@@ -86,7 +111,7 @@ class CalibrationWindow:
             foreground="#F9FAFB", font=("Helvetica Neue", 18, "bold"), anchor="w",
         ).pack(fill=tk.X)
         tk.Label(
-            header, text="Four short steps personalize movement and pinch detection.",
+            header, text="Eight guided checks calibrate and verify every navigation gesture.",
             background="#111827", foreground="#CBD5E1",
             font=("Helvetica Neue", 11), anchor="w",
         ).pack(fill=tk.X, pady=(3, 10))
@@ -140,7 +165,7 @@ class CalibrationWindow:
             font=("Helvetica Neue", 16, "bold"), anchor="w",
         ).pack(fill=tk.X, pady=(5, 2))
         self.instruction_var = tk.StringVar(
-            value="You will set two pointing positions, show an open hand, and show a pinch."
+            value="You will calibrate pointing and pinching, then test all five navigation actions."
         )
         tk.Label(
             copy, textvariable=self.instruction_var, background="#F9FAFB",
@@ -160,7 +185,7 @@ class CalibrationWindow:
 
         progress_meta = tk.Frame(panel, background="#F9FAFB")
         progress_meta.pack(fill=tk.X)
-        self.progress_label_var = tk.StringVar(value="4 steps · About one minute")
+        self.progress_label_var = tk.StringVar(value="8 steps · About two minutes")
         tk.Label(
             progress_meta, textvariable=self.progress_label_var, background="#F9FAFB",
             foreground="#4B5563", font=("Helvetica Neue", 10, "bold"), anchor="w",
@@ -311,11 +336,11 @@ class CalibrationWindow:
             self.step_var.set("BEFORE YOU BEGIN")
             self.title_var.set("See what will be calibrated")
             self.instruction_var.set(
-                "You will set two pointing positions, show an open hand, and show a pinch."
+                "You will calibrate pointing and pinching, then test all five navigation actions."
             )
             self.hint_var.set("Camera frames remain on this Mac and are not saved.")
             self.progress["value"] = 0
-            self.progress_label_var.set("4 steps · About one minute")
+            self.progress_label_var.set("8 steps · About two minutes")
             self.shortcut_var.set("Space: continue   Esc: return to menu")
             self.status_var.set("You can return to the menu without replacing existing settings.")
             self.back_button.configure(state=tk.DISABLED, text="Back")
@@ -343,10 +368,16 @@ class CalibrationWindow:
             self.instruction_var.set(step.instruction)
             self.hint_var.set(step.hint)
             self.progress["value"] = max(0, min(100, progress * 100))
-            self.progress_label_var.set(f"Sample capture: {round(progress * 30)} of 30")
+            if step.capture_kind == "pose":
+                self.progress_label_var.set(f"Sample capture: {round(progress * 30)} of 30")
+            else:
+                self.progress_label_var.set(f"Gesture test: {progress:.0%}")
             self.shortcut_var.set("Space: capture   Esc: return to menu")
             if collecting and hand_ready:
-                self.status_var.set(f"Capturing… keep the pose steady ({progress:.0%})")
+                if step.capture_kind == "pose":
+                    self.status_var.set(f"Capturing… keep the pose steady ({progress:.0%})")
+                else:
+                    self.status_var.set(readiness_message)
                 self._set_primary("Capturing…", False)
                 self.back_button.configure(state=tk.DISABLED)
             elif collecting:
@@ -374,16 +405,16 @@ class CalibrationWindow:
             self._set_video(frame)
             draw_calibration_pose(self.pose_canvas, "review")
             self._set_stepper(None, len(CALIBRATION_STEPS))
-            self.tracking_var.set("✓  Four steps captured")
+            self.tracking_var.set("✓  All gestures verified")
             self.tracking_label.configure(foreground="#059669")
             self.step_var.set("REVIEW")
             self.title_var.set("Save these calibration settings?")
             self.instruction_var.set(
-                "All four poses were captured. Save them now or repeat the last step if it did not feel accurate."
+                "All calibration samples and five navigation checks passed. Save them now or repeat the last check."
             )
             self.hint_var.set("Existing settings are not replaced until you choose Save calibration.")
             self.progress["value"] = 100
-            self.progress_label_var.set("4 of 4 steps complete")
+            self.progress_label_var.set(f"{len(CALIBRATION_STEPS)} of {len(CALIBRATION_STEPS)} steps complete")
             self.shortcut_var.set("Space: save   Esc: return to menu")
             self.status_var.set("Review your choice before saving.")
             self.back_button.configure(text="Redo last step", state=tk.NORMAL)
@@ -434,7 +465,7 @@ class CalibrationWindow:
         self.title_var.set("Calibration needs another attempt")
         self.instruction_var.set(message)
         self.hint_var.set(
-            "Choose Try again to restart at step 1. Make the open hand wide and the pinch clearly closed."
+            "Choose Try again to restart at step 1. Follow each pose and movement diagram distinctly."
         )
         self.progress["value"] = 0
         self.progress_label_var.set("No settings changed")

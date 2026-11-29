@@ -11,7 +11,7 @@ GESTURE_SUMMARY = (
     ("Normal click", "Quick thumb-index pinch"),
     ("Right-click", "Hold the pinch for 0.7 seconds"),
     ("Vertical scroll", "Two fingers move up or down"),
-    ("Switch workspace", "Three-finger horizontal swipe"),
+    ("Switch workspace", "Open-palm horizontal swipe"),
 )
 
 

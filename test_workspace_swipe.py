@@ -39,6 +39,17 @@ class WorkspaceSwipeTests(unittest.TestCase):
         self.swipe.update(True, (0.65, 0.5), 0.70)
         self.assertEqual(len(self.keyboard.events), 2)
 
+    def test_activation_palm_must_be_released_before_swiping(self):
+        self.swipe.require_release()
+        self.assertIsNone(self.swipe.update(True, (0.5, 0.5), 0.0))
+        self.assertIsNone(self.swipe.update(True, (0.3, 0.5), 0.2))
+        self.assertEqual(self.keyboard.events, [])
+        self.swipe.update(False, None, 0.21)
+        self.swipe.update(False, None, 0.37)
+        self.swipe.update(True, (0.5, 0.5), 0.40)
+        self.swipe.update(True, (0.5, 0.5), 0.51)
+        self.assertEqual(self.swipe.update(True, (0.35, 0.5), 0.60), "right")
+
     def test_short_slow_diagonal_disabled_and_invalid_swipes_are_ignored(self):
         self.swipe.update(True, (0.5, 0.5), 0)
         self.swipe.update(True, (0.40, 0.5), 0.05)

@@ -20,7 +20,7 @@ GESTURE_GUIDE = (
     ("Normal click", "Quick thumb-index pinch"),
     ("Right-click", "Hold the pinch for 0.7 seconds"),
     ("Vertical scroll", "Two fingers, move up or down"),
-    ("Switch workspace", "Three fingers, swipe left or right"),
+    ("Switch workspace", "Open palm, swipe left or right"),
 )
 
 

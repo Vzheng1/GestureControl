@@ -15,7 +15,7 @@ The system runs locally and does not record or upload camera frames.
 | Normal click | Brief thumb–index pinch | Left-click on release |
 | Right-click | Hold the same thumb–index pinch for 0.7 seconds | Open the context menu |
 | Vertical scroll | Extend index and middle fingers and move vertically | Scroll up or down |
-| Horizontal workspace swipe | Extend index, middle, and ring fingers and swipe horizontally | Switch macOS Spaces with Control+Left/Right |
+| Horizontal workspace swipe | Show an open palm and swipe horizontally | Switch macOS Spaces with Control+Left/Right |
 
 Open-palm activation, fist deactivation, tracking-loss deactivation, Esc/Q, and
 PyAutoGUI's corner fail-safe are safety controls rather than evaluated
@@ -105,20 +105,25 @@ that their hand is being tracked. Each step also includes a programmatically
 drawn pose diagram showing the expected hand position; no generated images are
 used.
 
-The wizard guides the user through four stages:
+The wizard guides the user through eight stages:
 
 1. Point at a comfortable top-left position.
 2. Point at a comfortable bottom-right position.
 3. Hold a relaxed open hand.
 4. Hold a thumb–index pinch while keeping the middle finger away.
+5. Perform a quick pinch and release to verify normal clicking.
+6. Hold the pinch for 0.7 seconds to verify right-clicking.
+7. Show two fingers and move vertically to verify scrolling.
+8. Show an open palm and move horizontally to verify workspace switching.
 
-Select **Capture this pose** or press Space to collect 30 valid frames for each
-stage. The capture button remains disabled until the requested pointing,
-open-hand, or pinch pose is recognized. A four-step tracker, sample counter, and
-hand-status message show progress. **Back** repeats an earlier stage, and a
-review screen allows the final pinch to be repeated before **Save calibration**
-replaces existing settings. **Back to menu**, Esc, Q, or closing the window asks
-for confirmation before ending calibration.
+Select **Capture this pose** or press Space to collect the static calibration
+samples. The final four stages actively check the timing or direction of each
+gesture and advance only after it is recognized. The capture button remains
+disabled until the required starting pose is visible. An eight-step tracker,
+progress indicator, and hand-status message show progress. **Back** repeats an
+earlier stage, and the review screen allows the last check to be repeated before
+**Save calibration** replaces existing settings. **Back to menu**, Esc, Q, or
+closing the window asks for confirmation before ending calibration.
 
 If the collected positions or pinch distances fail validation, the wizard stays
 open and explains the problem. **Try calibration again** restarts at the first
@@ -204,9 +209,10 @@ not create scrolling.
 
 ### Workspace swiping
 
-Extend the index, middle, and ring fingers while curling the little finger.
-After a brief hold, swipe clearly left or right. One swipe sends one
-Control+Left/Right command. Lower or change the fingers before another swipe.
+Show an open palm and, after activation, swipe clearly left or right. The
+activation palm must first be lowered or changed before a swipe can begin, which
+prevents activation from accidentally switching workspaces. One swipe sends one
+Control+Left/Right command. Lower or change the hand before another swipe.
 
 Because the camera image is mirrored, a hand swipe left sends Control+Right so
 the visible workspace follows the hand movement.
@@ -237,7 +243,7 @@ Tests cover:
 - Short-pinch left-click and long-pinch right-click
 - Click hysteresis, cooldowns, and cancellation
 - Vertical-only scrolling
-- Three-finger workspace swipes, direction, and rearming
+- Open-palm workspace swipes, direction, activation separation, and rearming
 - Calibration derivation, persistence, validation, and controller settings
 - Calibration step content and expected-pose requirements
 - Saved-calibration gating for the launcher
@@ -278,8 +284,8 @@ but should not be presented as statistically significant user-study evidence.
 ## Current status
 
 The reduced five-function gesture set, single-entry home screen, first-time
-calibration gate, retryable illustrated calibration wizard, confirmation
+calibration gate, eight-step gesture-verification wizard, confirmation
 dialogs, resizable floating preview, collapsible gesture guide, local event
-logging, low-latency preview processing, stabilized pose recognition, and 47
+logging, low-latency preview processing, stabilized pose recognition, and 50
 unit tests are implemented. Live MacBook verification, pilot
 heuristic inspection, and the final research report remain.

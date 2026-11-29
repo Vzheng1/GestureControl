@@ -51,7 +51,7 @@ class ActivationTests(unittest.TestCase):
         self.assertEqual(stabilizer.update(None, True, 0.10), "pointing")
         self.assertIsNone(stabilizer.update(None, True, 0.13))
         self.assertEqual(stabilizer.update("two_fingers", True, 0.20), "two_fingers")
-        self.assertEqual(stabilizer.update("three_fingers", True, 0.21), "three_fingers")
+        self.assertEqual(stabilizer.update("open_palm", True, 0.21), "open_palm")
         self.assertIsNone(stabilizer.update(None, False, 0.22))
 
     def test_lost_tracking_and_explicit_stop(self):

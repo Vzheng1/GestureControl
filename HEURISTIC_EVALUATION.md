@@ -6,7 +6,7 @@ minor, 3 is major, and 4 is a usability catastrophe.
 
 | Heuristic | Observed issue | Severity | Implemented improvement |
 | --- | --- | ---: | --- |
-| Visibility of system status | The interface showed only the current step and an empty progress bar, so overall progress was unclear. | 2 | Added a persistent four-step tracker, sample count, capture percentage, and hand-status indicator. |
+| Visibility of system status | The interface showed only the current step and an empty progress bar, so overall progress was unclear. | 2 | Added a persistent eight-step tracker, sample or gesture-test progress, and a hand-status indicator. |
 | Error prevention | Capture became available for any detected hand, even when the requested pointing, open-hand, or pinch pose was incorrect. | 3 | Added pose-specific validation and pauses capture when the required pose is lost. |
 | User control and freedom | Completed steps advanced immediately and the final capture was saved without a review point. | 3 | Added Back, Redo last step, a review screen, and explicit Save calibration confirmation. |
 | Consistency and standards | The white primary-button text became difficult to read because macOS rendered a native light button instead of the requested background color. | 3 | Uses dark text, a visible focus border, native-compatible states, and grouped actions. |

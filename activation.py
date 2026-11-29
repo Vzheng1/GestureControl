@@ -43,8 +43,6 @@ def classify_pose(landmarks) -> str | None:
         return "pointing"
     if all(extended[:2]) and all(folded[2:]):
         return "two_fingers"
-    if all(extended[:3]) and folded[3]:
-        return "three_fingers"
     return None
 
 

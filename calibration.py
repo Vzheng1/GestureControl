@@ -108,6 +108,85 @@ def derive_settings(cursor_top_left, cursor_bottom_right, released, left_pinches
     return settings.validate()
 
 
+class GestureVerifier:
+    """Verify temporal click and directional motion gestures during calibration."""
+
+    def __init__(self, kind, *, pinch_close=0.25, pinch_release=0.40):
+        if kind not in {"quick_pinch", "hold_pinch", "vertical_motion", "horizontal_motion"}:
+            raise ValueError(f"Unknown gesture verification kind: {kind}")
+        self.kind = kind
+        self.pinch_close = pinch_close
+        self.pinch_release = pinch_release
+        self._armed_at = None
+        self._armed = False
+        self._pinch_started = None
+        self._origin = None
+
+    def update(self, *, pose, distances, point, now):
+        """Return (passed, progress, instruction) for the current camera frame."""
+        if self.kind in {"quick_pinch", "hold_pinch"}:
+            if distances is None:
+                return False, 0.0, "Keep one complete hand visible."
+            index_distance, middle_distance = distances
+            released = min(distances) >= self.pinch_release
+            pinched = (
+                index_distance <= self.pinch_close
+                and middle_distance >= self.pinch_release
+            )
+            if released:
+                if self._pinch_started is not None:
+                    duration = now - self._pinch_started
+                    self._pinch_started = None
+                    if self.kind == "quick_pinch" and 0.10 <= duration < 0.70:
+                        return True, 1.0, "Normal click recognized."
+                if self._armed_at is None:
+                    self._armed_at = now
+                    self._armed = False
+                if now - self._armed_at >= 0.08:
+                    self._armed = True
+                    return False, 0.15, "Ready — pinch thumb and index now."
+                return False, 0.05, "Hold your fingers apart briefly."
+            self._armed_at = None
+            if not pinched:
+                self._pinch_started = None
+                return False, 0.0, "Pinch thumb and index; keep the middle finger away."
+            if not self._armed:
+                return False, 0.0, "Release your fingers first, then begin the pinch."
+            if self._pinch_started is None:
+                self._pinch_started = now
+            duration = now - self._pinch_started
+            if self.kind == "hold_pinch":
+                progress = min(1.0, duration / 0.70)
+                if duration >= 0.70:
+                    return True, 1.0, "Right-click hold recognized."
+                return False, progress, "Keep holding the pinch."
+            return False, 0.65, "Release now to complete the normal click."
+
+        expected_pose = "two_fingers" if self.kind == "vertical_motion" else "open_palm"
+        direction = "vertical" if self.kind == "vertical_motion" else "horizontal"
+        if pose != expected_pose or point is None:
+            self._origin = None
+            return False, 0.0, (
+                "Show two fingers, then move up or down."
+                if direction == "vertical"
+                else "Show an open palm, then swipe left or right."
+            )
+        if self._origin is None:
+            self._origin = point
+            return False, 0.05, f"Ready — begin the {direction} movement."
+        dx = point[0] - self._origin[0]
+        dy = point[1] - self._origin[1]
+        primary, cross = (abs(dy), abs(dx)) if direction == "vertical" else (abs(dx), abs(dy))
+        threshold = 0.10 if direction == "vertical" else 0.12
+        progress = min(1.0, primary / threshold)
+        if primary >= threshold and primary > 1.3 * cross:
+            return True, 1.0, f"{direction.capitalize()} gesture recognized."
+        if cross >= threshold and cross > primary:
+            self._origin = point
+            return False, 0.0, f"Move mostly {direction}; start again from here."
+        return False, progress, f"Continue moving {direction}."
+
+
 def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
     """Collect calibration samples through the webcam and save them locally."""
     import cv2
@@ -160,6 +239,7 @@ def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
             while True:
                 samples = {step.key: [] for step in CALIBRATION_STEPS}
                 collecting = False
+                verifier = None
                 stage_index = -1
 
                 while True:
@@ -174,6 +254,7 @@ def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
                                 camera = cv2.VideoCapture(0)
                             samples = {step.key: [] for step in CALIBRATION_STEPS}
                             collecting = False
+                            verifier = None
                             stage_index = -1
                             continue
                         return False
@@ -217,6 +298,7 @@ def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
                             stage_index = len(CALIBRATION_STEPS) - 1
                             samples[CALIBRATION_STEPS[stage_index].key].clear()
                             collecting = False
+                            verifier = None
                         elif window.consume_save_request():
                             break
                         continue
@@ -225,27 +307,55 @@ def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
                     name = step.key
                     valid_sample = None
                     readiness_message = "Show one hand clearly in the camera."
+                    distances = None
+                    scroll_point = None
+                    palm_point = None
                     if hand_detected and result.hand_world_landmarks:
-                        if step.expected_pose == "pointing" and pose == "pointing":
-                            tip = result.hand_landmarks[0][8]
-                            valid_sample = (tip.x, tip.y)
-                        elif step.expected_pose == "open_palm" and pose == "open_palm":
-                            valid_sample = pinch_distances(result.hand_world_landmarks[0])
-                        elif step.expected_pose == "pinch":
-                            distances = pinch_distances(result.hand_world_landmarks[0])
-                            index_distance, middle_distance = distances
-                            if index_distance < 0.45 and middle_distance - index_distance > 0.08:
+                        distances = pinch_distances(result.hand_world_landmarks[0])
+                        index = result.hand_landmarks[0][8]
+                        middle = result.hand_landmarks[0][12]
+                        palm = result.hand_landmarks[0][9]
+                        scroll_point = ((index.x + middle.x) / 2, (index.y + middle.y) / 2)
+                        palm_point = (palm.x, palm.y)
+                        if step.capture_kind == "pose":
+                            if step.expected_pose == "pointing" and pose == "pointing":
+                                valid_sample = (index.x, index.y)
+                            elif step.expected_pose == "open_palm" and pose == "open_palm":
                                 valid_sample = distances
+                            elif step.expected_pose == "pinch":
+                                index_distance, middle_distance = distances
+                                if index_distance < 0.45 and middle_distance - index_distance > 0.08:
+                                    valid_sample = distances
+                        elif step.capture_kind in {"quick_pinch", "hold_pinch"}:
+                            valid_sample = (0.0, 0.0)
+                        elif step.capture_kind == "vertical_motion" and pose == "two_fingers":
+                            valid_sample = scroll_point
+                        elif step.capture_kind == "horizontal_motion" and pose == "open_palm":
+                            valid_sample = palm_point
                         if valid_sample is None:
                             readiness_message = step.waiting_message
-                    if collecting and valid_sample is not None:
-                        samples[name].append(valid_sample)
-                        if len(samples[name]) >= frames_per_stage:
-                            collecting = False
-                            stage_index += 1
-                            continue
-
                     progress = len(samples[name]) / frames_per_stage
+                    if collecting:
+                        if step.capture_kind == "pose":
+                            if valid_sample is not None:
+                                samples[name].append(valid_sample)
+                                if len(samples[name]) >= frames_per_stage:
+                                    collecting = False
+                                    verifier = None
+                                    stage_index += 1
+                                    continue
+                            progress = len(samples[name]) / frames_per_stage
+                        else:
+                            point = scroll_point if step.capture_kind == "vertical_motion" else palm_point
+                            passed, progress, readiness_message = verifier.update(
+                                pose=pose, distances=distances, point=point, now=time.monotonic()
+                            )
+                            if passed:
+                                samples[name].append((1.0,))
+                                collecting = False
+                                verifier = None
+                                stage_index += 1
+                                continue
                     window.update_stage(
                         frame,
                         step_index=stage_index,
@@ -264,13 +374,29 @@ def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
                         else:
                             stage_index -= 1
                             samples[CALIBRATION_STEPS[stage_index].key].clear()
+                        verifier = None
                         continue
                     if window.consume_capture_request() and valid_sample is not None and not collecting:
                         samples[name].clear()
                         collecting = True
+                        if step.capture_kind != "pose":
+                            try:
+                                interim = derive_settings(
+                                    samples["cursor_top_left"], samples["cursor_bottom_right"],
+                                    samples["released"], samples["left_pinches"],
+                                )
+                                close, release = interim.pinch_close, interim.pinch_release
+                            except ValueError:
+                                close, release = 0.25, 0.40
+                            verifier = GestureVerifier(
+                                step.capture_kind, pinch_close=close, pinch_release=release
+                            )
 
                 try:
-                    settings = derive_settings(**samples)
+                    settings = derive_settings(
+                        samples["cursor_top_left"], samples["cursor_bottom_right"],
+                        samples["released"], samples["left_pinches"],
+                    )
                 except ValueError as error:
                     print(f"Calibration failed: {error}")
                     window.show_failure(str(error))
@@ -280,7 +406,10 @@ def run_guided_calibration(model_path: Path, output_path: Path) -> bool:
 
                 settings.save(output_path)
                 print(f"Calibration saved to {output_path}")
-                window.show_result(True, "Your movement area and pinch thresholds have been calibrated.")
+                window.show_result(
+                    True,
+                    "Your movement, clicks, vertical scroll, and open-palm workspace swipe were verified.",
+                )
                 window.wait_until_closed()
                 return True
     finally:

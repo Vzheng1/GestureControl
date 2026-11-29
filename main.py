@@ -151,7 +151,10 @@ def run_gesture_control() -> int:
                     if hand_detected else None
                 )
                 pose = pose_stabilizer.update(raw_pose, hand_detected, now)
+                was_active = activation.active
                 activation.update(pose, hand_detected, now)
+                if activation.active and not was_active:
+                    workspace_swipe.require_release()
                 log.changed("tracking", hand_detected)
                 log.changed("pose", pose)
                 log.changed("activation", activation.active)
@@ -173,18 +176,15 @@ def run_gesture_control() -> int:
                     if hand_detected:
                         index, middle = results.hand_landmarks[0][8], results.hand_landmarks[0][12]
                         scroll_point = ((index.x + middle.x) / 2, (index.y + middle.y) / 2)
-                        ring = results.hand_landmarks[0][16]
-                        swipe_point = (
-                            (index.x + middle.x + ring.x) / 3,
-                            (index.y + middle.y + ring.y) / 3,
-                        )
+                        palm_center = results.hand_landmarks[0][9]
+                        swipe_point = (palm_center.x, palm_center.y)
                     scrolled = scrolling.update(
                         activation.active and pose == "two_fingers"
                         and not clicks.blocks_movement,
                         scroll_point, now,
                     )
                     swiped = workspace_swipe.update(
-                        activation.active and pose == "three_fingers"
+                        activation.active and pose == "open_palm"
                         and not clicks.blocks_movement,
                         swipe_point, now,
                     )

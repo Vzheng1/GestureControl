@@ -4,7 +4,9 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from calibration import CalibrationSettings, calibration_is_valid, derive_settings
+from calibration import (
+    CalibrationSettings, GestureVerifier, calibration_is_valid, derive_settings,
+)
 from clicks import ClickController
 from cursor import CursorController
 from scrolling import ScrollController
@@ -98,6 +100,42 @@ class CalibrationTests(unittest.TestCase):
             derive_settings(**{**good, "released": [(0.15, 0.15)]})
         with self.assertRaises(ValueError):
             derive_settings(**{**good, "cursor_bottom_right": [(0.15, 0.15)]})
+
+    def test_quick_and_held_pinch_verification(self):
+        quick = GestureVerifier("quick_pinch", pinch_close=0.25, pinch_release=0.40)
+        quick.update(pose=None, distances=(0.7, 0.8), point=None, now=0.0)
+        quick.update(pose=None, distances=(0.7, 0.8), point=None, now=0.09)
+        quick.update(pose=None, distances=(0.1, 0.8), point=None, now=0.10)
+        passed, progress, _message = quick.update(
+            pose=None, distances=(0.7, 0.8), point=None, now=0.30
+        )
+        self.assertTrue(passed)
+        self.assertEqual(progress, 1.0)
+
+        held = GestureVerifier("hold_pinch", pinch_close=0.25, pinch_release=0.40)
+        held.update(pose=None, distances=(0.7, 0.8), point=None, now=0.0)
+        held.update(pose=None, distances=(0.7, 0.8), point=None, now=0.09)
+        held.update(pose=None, distances=(0.1, 0.8), point=None, now=0.10)
+        passed, progress, _message = held.update(
+            pose=None, distances=(0.1, 0.8), point=None, now=0.81
+        )
+        self.assertTrue(passed)
+        self.assertEqual(progress, 1.0)
+
+    def test_scroll_and_open_palm_swipe_verification(self):
+        scroll = GestureVerifier("vertical_motion")
+        scroll.update(pose="two_fingers", distances=None, point=(0.5, 0.5), now=0.0)
+        passed, _progress, _message = scroll.update(
+            pose="two_fingers", distances=None, point=(0.51, 0.62), now=0.2
+        )
+        self.assertTrue(passed)
+
+        swipe = GestureVerifier("horizontal_motion")
+        swipe.update(pose="open_palm", distances=None, point=(0.5, 0.5), now=0.0)
+        passed, _progress, _message = swipe.update(
+            pose="open_palm", distances=None, point=(0.64, 0.51), now=0.2
+        )
+        self.assertTrue(passed)
 
     def test_cursor_uses_asymmetric_calibrated_bounds(self):
         mouse = Mouse()
