@@ -11,6 +11,7 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class CalibrationSettings:
+    calibration_version: int = 2
     cursor_left: float = 0.15
     cursor_top: float = 0.15
     cursor_right: float = 0.85
@@ -22,6 +23,8 @@ class CalibrationSettings:
     scroll_sensitivity: float = 80.0
 
     def validate(self) -> "CalibrationSettings":
+        if self.calibration_version != 2:
+            raise ValueError("Calibration was created for an older gesture set")
         if not (0 <= self.cursor_left < self.cursor_right <= 1):
             raise ValueError("Cursor horizontal bounds must be ordered within [0, 1]")
         if not (0 <= self.cursor_top < self.cursor_bottom <= 1):

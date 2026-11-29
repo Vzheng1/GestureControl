@@ -90,6 +90,8 @@ On a device without a valid `calibration.json`, **Start gesture control** is
 disabled. The home screen recommends calibration, and the user must complete
 it successfully before control can begin. This prevents the application from
 using generic thresholds that may not match the user's hand or camera setup.
+Calibration files created for the former three-finger workspace gesture are
+treated as outdated, so this version requires one new eight-step calibration.
 
 Only `python main.py` is needed for normal use. The legacy
 `python main.py --calibrate` option remains available for directly opening the
