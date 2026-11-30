@@ -166,6 +166,9 @@ The preview uses macOS's floating picture-in-picture window level and joins all
 Spaces. Switching desktops—whether with GestureControl, the keyboard, or the
 trackpad—therefore keeps the live camera view and gesture feedback visible. It
 does not need to be reopened or manually dragged to the destination Space.
+The small PiP status beside **Hide gestures** reports whether native all-app and
+all-Spaces attachment succeeded. **PiP: all apps & Spaces** is the expected
+state before entering full-screen Chrome, VS Code, or another application.
 
 Choosing **Back to menu**, closing the preview, or pressing Esc/Q while it has
 keyboard focus opens a confirmation dialog. Confirming deactivates all gesture
@@ -279,6 +282,12 @@ preview, first update to the latest version. As a diagnostic fallback, run
 `GESTURECONTROL_SAFE_PREVIEW=1 python main.py`. Safe preview mode keeps the Tk
 window above ordinary windows but disables the optional Cocoa all-Spaces
 integration. It does not disable gesture recognition or camera processing.
+
+If the preview remains visible over ordinary windows but disappears only in a
+full-screen application, check the PiP status in the preview. Pull the latest
+version and reinstall requirements if it does not say **all apps & Spaces**.
+The native configuration uses macOS's status-window level plus the collection
+behaviors for joining every Space and other applications' full-screen Spaces.
 
 ## Planned evaluation
 

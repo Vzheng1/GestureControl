@@ -101,6 +101,15 @@ class FloatingPreview:
             font=("Helvetica Neue", 11, "bold"),
         )
         self.toggle_button.pack(side=tk.LEFT)
+        self.pip_var = tk.StringVar(value="PiP: configuring…")
+        tk.Label(
+            self.control_bar,
+            textvariable=self.pip_var,
+            background="#1F2937",
+            foreground="#9CA3AF",
+            font=("Helvetica Neue", 9),
+            padx=8,
+        ).pack(side=tk.LEFT)
         self.menu_button = tk.Button(
             self.control_bar,
             text="Back to menu",
@@ -184,36 +193,42 @@ class FloatingPreview:
 
     def _configure_macos_window(self) -> None:
         """Make the preview a persistent picture-in-picture window on macOS."""
-        if (sys.platform != "darwin"
-                or os.environ.get("GESTURECONTROL_SAFE_PREVIEW") == "1"):
+        if sys.platform != "darwin":
+            self.pip_var.set("PiP: always on top")
+            return
+        if os.environ.get("GESTURECONTROL_SAFE_PREVIEW") == "1":
+            self.pip_var.set("PiP: safe mode")
             return
         try:
-            from AppKit import (
-                NSFloatingWindowLevel,
-                NSWindowCollectionBehaviorCanJoinAllSpaces,
-                NSWindowCollectionBehaviorFullScreenAuxiliary,
-                NSWindowCollectionBehaviorIgnoresCycle,
-                NSWindowCollectionBehaviorStationary,
-            )
+            import AppKit
 
             window = self._native_window or self._find_macos_window()
             if window is None:
+                self.pip_var.set("PiP: locating window…")
                 return
-            window.setLevel_(NSFloatingWindowLevel)
-            window.setCollectionBehavior_(
+            behavior = (
                 window.collectionBehavior()
-                | NSWindowCollectionBehaviorCanJoinAllSpaces
-                | NSWindowCollectionBehaviorFullScreenAuxiliary
-                | NSWindowCollectionBehaviorStationary
-                | NSWindowCollectionBehaviorIgnoresCycle
+                | AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces
+                | AppKit.NSWindowCollectionBehaviorFullScreenAuxiliary
+                | AppKit.NSWindowCollectionBehaviorIgnoresCycle
             )
+            # Newer macOS releases expose an explicit behavior for floating
+            # overlays that must join full-screen spaces owned by other apps
+            # (for example Chrome or VS Code).  Retain the older combination
+            # above as a compatibility fallback.
+            behavior |= getattr(
+                AppKit, "NSWindowCollectionBehaviorCanJoinAllApplications", 0
+            )
+            window.setCollectionBehavior_(behavior)
+            window.setLevel_(AppKit.NSStatusWindowLevel)
             window.setHidesOnDeactivate_(False)
             window.orderFrontRegardless()
             self._native_window = window
             self._mac_window_configured = True
+            self.pip_var.set("PiP: all apps & Spaces")
         except (ImportError, AttributeError, RuntimeError, TypeError, ValueError):
             # Tk's topmost setting still works when optional Cocoa access is absent.
-            pass
+            self.pip_var.set("PiP: current Space only")
 
     def follow_active_workspace(self) -> None:
         """Keep the PiP visible after a macOS Space transition."""
