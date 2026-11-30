@@ -6,6 +6,7 @@ and keeps the gesture reference outside the camera image.
 
 from __future__ import annotations
 
+import os
 import sys
 import time
 import tkinter as tk
@@ -168,18 +169,13 @@ class FloatingPreview:
         return self._closed
 
     def _find_macos_window(self):
-        """Resolve this exact Tk window instead of relying only on its title."""
+        """Find the Tk-owned Cocoa window through the application window list.
+
+        Tk's ``winfo_id`` is not guaranteed to be an Objective-C object pointer
+        on every macOS/Tk build.  Casting it through PyObjC can therefore crash
+        the interpreter instead of raising a Python exception.
+        """
         from AppKit import NSApplication
-
-        try:
-            import objc
-
-            view = objc.objc_object(c_void_p=self.root.winfo_id())
-            window = view.window()
-            if window is not None:
-                return window
-        except (ImportError, AttributeError, TypeError, ValueError):
-            pass
 
         for window in NSApplication.sharedApplication().windows():
             if str(window.title()) == WINDOW_TITLE:
@@ -188,7 +184,8 @@ class FloatingPreview:
 
     def _configure_macos_window(self) -> None:
         """Make the preview a persistent picture-in-picture window on macOS."""
-        if sys.platform != "darwin":
+        if (sys.platform != "darwin"
+                or os.environ.get("GESTURECONTROL_SAFE_PREVIEW") == "1"):
             return
         try:
             from AppKit import (

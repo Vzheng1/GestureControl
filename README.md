@@ -274,6 +274,12 @@ resizing from delaying cursor updates. Cocoa support keeps the preview above
 normal windows and visible across Spaces; rerun `python -m pip install -r
 requirements.txt` after updating so that macOS dependency is present.
 
+If the Python process exits with a native segmentation fault while opening the
+preview, first update to the latest version. As a diagnostic fallback, run
+`GESTURECONTROL_SAFE_PREVIEW=1 python main.py`. Safe preview mode keeps the Tk
+window above ordinary windows but disables the optional Cocoa all-Spaces
+integration. It does not disable gesture recognition or camera processing.
+
 ## Planned evaluation
 
 The primary evaluation is a task-based heuristic inspection of calibration and
