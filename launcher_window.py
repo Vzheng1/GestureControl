@@ -8,8 +8,8 @@ from tkinter import messagebox
 
 GESTURE_SUMMARY = (
     ("Move cursor", "One index finger"),
-    ("Normal click", "Pinch thumb and index finger"),
-    ("Right-click", "Pinch thumb and ring finger"),
+    ("Normal click", "Quick thumb-index pinch and release"),
+    ("Right-click", "Hold thumb-index pinch for 0.7 seconds"),
     ("Vertical scroll", "Two fingers move up or down"),
     ("Switch workspace", "Open-palm horizontal swipe"),
 )

@@ -26,28 +26,30 @@ class ClickTests(unittest.TestCase):
         self.mouse = Mouse()
         self.controller = ClickController(self.mouse)
 
-    def update(
-        self, now, index=0.8, middle=0.8, ring=0.8,
-        active=True, pose=None,
-    ):
+    def update(self, now, index=0.8, middle=0.8, active=True, pose=None):
         return self.controller.update(
-            active, pose, landmarks(index, middle, ring), now
+            active, pose, landmarks(index=index, middle=middle), now
         )
 
     def arm(self, start=0):
         self.update(start)
         self.update(start + 0.09)
 
-    def test_thumb_index_pinch_left_clicks_after_stability_check(self):
+    def test_short_thumb_index_pinch_left_clicks_on_release(self):
         self.arm()
         self.update(0.10, index=0.1)
-        self.assertEqual(self.update(0.21, index=0.1), "left")
+        self.assertEqual(self.update(0.30), "left")
         self.assertEqual(self.mouse.clicks, ["left"])
 
-    def test_thumb_ring_pinch_right_clicks_after_stability_check(self):
+    def test_held_thumb_index_pinch_right_clicks_once(self):
         self.arm()
-        self.update(0.10, ring=0.1)
-        self.assertEqual(self.update(0.21, ring=0.1), "right")
+        self.update(0.10, index=0.1)
+        self.update(0.30, index=0.1)
+        self.update(0.50, index=0.1)
+        self.update(0.70, index=0.1)
+        self.assertEqual(self.update(0.81, index=0.1), "right")
+        self.assertIsNone(self.update(0.90, index=0.1))
+        self.assertIsNone(self.update(1.00))
         self.assertEqual(self.mouse.clicks, ["right"])
 
     def test_natural_hysteresis_transition_does_not_disarm_click(self):
@@ -55,37 +57,31 @@ class ClickTests(unittest.TestCase):
         self.update(0.10, index=0.36)
         self.update(0.15, index=0.30)
         self.update(0.20, index=0.20)
-        self.assertEqual(self.controller.pending_button, "left")
-        self.assertEqual(self.update(0.31, index=0.20), "left")
+        self.assertTrue(self.controller.pinching)
+        self.assertEqual(self.update(0.40), "left")
         self.assertEqual(self.mouse.clicks, ["left"])
 
-    def test_each_pinch_fires_only_once_until_release_and_rearm(self):
+    def test_release_and_rearm_are_required_between_clicks(self):
         self.arm()
-        self.update(0.10, ring=0.1)
-        self.update(0.21, ring=0.1)
-        self.assertIsNone(self.update(0.40, ring=0.1))
+        self.update(0.10, index=0.1)
+        self.update(0.30)
+        self.update(0.31, index=0.1)
         self.update(0.50)
+        self.assertEqual(self.mouse.clicks, ["left"])
         self.update(0.60)
-        self.update(0.70, ring=0.1)
-        self.assertEqual(self.update(0.81, ring=0.1), "right")
-        self.assertEqual(self.mouse.clicks, ["right", "right"])
+        self.update(0.70, index=0.1)
+        self.assertEqual(self.update(0.90), "left")
+        self.assertEqual(self.mouse.clicks, ["left", "left"])
 
-    def test_ambiguous_and_middle_finger_contacts_do_not_click(self):
-        for distances in (
-            {"index": 0.1, "ring": 0.1},
-            {"index": 0.1, "middle": 0.1},
-            {"middle": 0.1, "ring": 0.1},
-        ):
-            with self.subTest(distances=distances):
-                self.setUp()
-                self.arm()
-                self.update(0.10, **distances)
-                self.update(0.30, **distances)
-                self.assertEqual(self.mouse.clicks, [])
+    def test_middle_finger_contact_does_not_click(self):
+        self.arm()
+        self.update(0.10, index=0.1, middle=0.1)
+        self.update(0.90, index=0.1, middle=0.1)
+        self.update(1.00)
+        self.assertEqual(self.mouse.clicks, [])
 
     def test_too_short_loss_stall_and_inactive_cancel_pending_click(self):
-        cases = ("short", "loss", "stall", "inactive")
-        for reason in cases:
+        for reason in ("short", "loss", "stall", "inactive"):
             with self.subTest(reason=reason):
                 self.setUp()
                 self.arm()
@@ -101,13 +97,14 @@ class ClickTests(unittest.TestCase):
                 self.update(1.10)
                 self.assertEqual(self.mouse.clicks, [])
 
-    def test_progress_and_movement_blocking(self):
+    def test_hold_progress_and_movement_blocking(self):
         self.arm()
-        self.update(0.10, ring=0.1)
-        self.update(0.15, ring=0.1)
+        self.update(0.10, index=0.1)
+        self.update(0.30, index=0.1)
+        self.update(0.45, index=0.1)
         self.assertAlmostEqual(self.controller.click_progress, 0.5)
         self.assertTrue(self.controller.blocks_movement)
-        self.update(0.20)
+        self.update(0.50)
         self.assertFalse(self.controller.blocks_movement)
 
     def test_geometry_scale_invariance_and_invalid_input(self):
@@ -129,7 +126,7 @@ class ClickTests(unittest.TestCase):
         controller.update(True, None, landmarks(), 0.09)
         controller.update(True, None, landmarks(index=0.12), 0.10)
         self.assertEqual(
-            controller.update(True, None, landmarks(index=0.12), 0.21), "left"
+            controller.update(True, None, landmarks(), 0.30), "left"
         )
         with self.assertRaises(ValueError):
             ClickController(self.mouse, close=0.5, release=0.4)

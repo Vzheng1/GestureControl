@@ -12,8 +12,8 @@ The system runs locally and does not record or upload camera frames.
 | Function | Gesture | macOS action |
 | --- | --- | --- |
 | Move cursor | Extend and move the index finger | Move the pointer |
-| Normal click | Thumb–index pinch | Left-click |
-| Right-click | Thumb–ring pinch | Open the context menu |
+| Normal click | Brief thumb–index pinch and release | Left-click |
+| Right-click | Hold the thumb–index pinch for 0.7 seconds | Open the context menu |
 | Vertical scroll | Extend index and middle fingers and move vertically | Scroll up or down |
 | Horizontal workspace swipe | Show an open palm and swipe horizontally | Switch macOS Spaces with Control+Left/Right |
 
@@ -145,15 +145,14 @@ jitter does not repeatedly stop and restart the pointer.
 
 ### Left- and right-click
 
-Keep the middle finger away from the thumb, then use one of two distinct poses:
+Keep the middle finger away from the thumb and pinch the thumb and index:
 
-- Pinch the thumb and index finger for a left-click.
-- Pinch the thumb and ring finger for a right-click.
+- Release after at least 0.1 seconds but before 0.7 seconds for a left-click.
+- Continue holding the same pinch for 0.7 seconds for a right-click.
 
-The intended click is determined by finger geometry instead of how long the
-same pose is held. Hold the pinch steady for about 0.1 seconds. The unused click
-finger must remain away from the thumb, which rejects ambiguous multi-finger
-contacts. A stable release and cooldown are required before the next click.
+The preview shows progress while the pinch is held. A right-click fires as soon
+as the hold finishes; releasing afterward does not also generate a left-click.
+A stable release and cooldown are required before the next click.
 
 ### Vertical scrolling
 
@@ -194,7 +193,7 @@ Tests cover:
 
 - Pose recognition and activation timing
 - Cursor mapping, bounds, and smoothing
-- Thumb–index left-click and thumb–ring right-click
+- Short thumb–index pinch left-click and held thumb–index pinch right-click
 - Click hysteresis, cooldowns, and cancellation
 - Vertical-only scrolling
 - Open-palm workspace swipes, direction, activation separation, and rearming

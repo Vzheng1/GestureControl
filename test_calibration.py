@@ -155,7 +155,7 @@ class CalibrationTests(unittest.TestCase):
         clicks.update(True, None, landmarks(0.5, 0.5), 0)
         clicks.update(True, None, landmarks(0.5, 0.5), 0.09)
         clicks.update(True, None, landmarks(0.12, 0.5), 0.10)
-        self.assertEqual(clicks.update(True, None, landmarks(0.12, 0.5), 0.21), "left")
+        self.assertEqual(clicks.update(True, None, landmarks(0.5, 0.5), 0.21), "left")
         self.assertEqual(mouse.clicks, ["left"])
 
         scroll = ScrollController(mouse, dead_zone=0.01, sensitivity=100)

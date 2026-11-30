@@ -203,8 +203,8 @@ def run_gesture_control() -> int:
                         else f"workspace_{swiped}" if swiped else "idle")
                 log.changed("mode", mode)
                 status = "ACTIVE" if activation.active else "INACTIVE · Hold open palm 1 sec"
-                if clicks.pending_button:
-                    status += f" · {clicks.pending_button.capitalize()}-click pinch"
+                if clicks.pinching:
+                    status += " · Release for left; hold for right"
                 elif moving:
                     status += " · Moving cursor"
                 elif scrolling.axis:
@@ -216,12 +216,12 @@ def run_gesture_control() -> int:
                 if not hand_detected:
                     status = "INACTIVE · Show one hand"
                 elif (activation.active and pose is None
-                      and not clicks.pending_button and now >= feedback_until):
+                      and not clicks.pinching and now >= feedback_until):
                     status = "ACTIVE · Hand tracked"
                 progress = max(activation.progress, clicks.click_progress)
                 display_pose = (
-                    f"{clicks.pending_button}_click_pinch"
-                    if clicks.pending_button else
+                    "thumb_index_pinch"
+                    if clicks.pinching else
                     pose if pose is not None else
                     "hand_tracked" if hand_detected else None
                 )

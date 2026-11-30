@@ -23,10 +23,10 @@ class LauncherContentTests(unittest.TestCase):
             ],
         )
 
-    def test_launcher_describes_distinct_click_fingers(self):
+    def test_launcher_describes_click_timing(self):
         summary = dict(GESTURE_SUMMARY)
-        self.assertIn("index finger", summary["Normal click"])
-        self.assertIn("ring finger", summary["Right-click"])
+        self.assertIn("release", summary["Normal click"])
+        self.assertIn("0.7 seconds", summary["Right-click"])
 
 
 if __name__ == "__main__":
