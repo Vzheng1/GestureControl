@@ -18,8 +18,8 @@ from PIL import Image, ImageOps, ImageTk
 WINDOW_TITLE = "GestureControl Preview"
 GESTURE_GUIDE = (
     ("Move cursor", "One index finger"),
-    ("Normal click", "Quick thumb-index pinch"),
-    ("Right-click", "Hold the pinch for 0.7 seconds"),
+    ("Normal click", "Pinch thumb and index finger"),
+    ("Right-click", "Pinch thumb and ring finger"),
     ("Vertical scroll", "Two fingers, move up or down"),
     ("Switch workspace", "Open palm, swipe left or right"),
 )
@@ -91,12 +91,12 @@ class FloatingPreview:
             self.control_bar,
             text="Hide gestures  ▴",
             command=self.toggle_guide,
-            relief=tk.FLAT,
-            borderwidth=0,
-            background="#1F2937",
-            activebackground="#374151",
-            foreground="#F9FAFB",
-            activeforeground="#FFFFFF",
+            relief=tk.RAISED,
+            borderwidth=1,
+            background="#E5E7EB",
+            activebackground="#D1D5DB",
+            foreground="#111111",
+            activeforeground="#111111",
             cursor="hand2",
             font=("Helvetica Neue", 11, "bold"),
         )

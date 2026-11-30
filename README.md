@@ -12,8 +12,8 @@ The system runs locally and does not record or upload camera frames.
 | Function | Gesture | macOS action |
 | --- | --- | --- |
 | Move cursor | Extend and move the index finger | Move the pointer |
-| Normal click | Brief thumb–index pinch | Left-click on release |
-| Right-click | Hold the same thumb–index pinch for 0.7 seconds | Open the context menu |
+| Normal click | Thumb–index pinch | Left-click |
+| Right-click | Thumb–ring pinch | Open the context menu |
 | Vertical scroll | Extend index and middle fingers and move vertically | Scroll up or down |
 | Horizontal workspace swipe | Show an open palm and swipe horizontally | Switch macOS Spaces with Control+Left/Right |
 
@@ -145,14 +145,15 @@ jitter does not repeatedly stop and restart the pointer.
 
 ### Left- and right-click
 
-Keep the middle fingertip away from the thumb and pinch the thumb and index:
+Keep the middle finger away from the thumb, then use one of two distinct poses:
 
-- Release after 0.10–0.70 seconds for a left-click.
-- Continue holding to 0.70 seconds for one right-click.
+- Pinch the thumb and index finger for a left-click.
+- Pinch the thumb and ring finger for a right-click.
 
-The feedback bar shows long-pinch progress. Releasing after a right-click does
-not also generate a left-click. A stable release and cooldown are required
-before the next click.
+The intended click is determined by finger geometry instead of how long the
+same pose is held. Hold the pinch steady for about 0.1 seconds. The unused click
+finger must remain away from the thumb, which rejects ambiguous multi-finger
+contacts. A stable release and cooldown are required before the next click.
 
 ### Vertical scrolling
 
@@ -173,7 +174,7 @@ the visible workspace follows the hand movement.
 ## Feedback and event logs
 
 The floating preview displays the active/inactive state, recognized pose,
-current interaction mode, activation or right-click hold progress, and recent
+current interaction mode, activation or click recognition progress, and recent
 click or workspace feedback. Detailed instructions are kept in the collapsible
 guide below the video instead of being drawn over the camera feed.
 
@@ -193,7 +194,7 @@ Tests cover:
 
 - Pose recognition and activation timing
 - Cursor mapping, bounds, and smoothing
-- Short-pinch left-click and long-pinch right-click
+- Thumb–index left-click and thumb–ring right-click
 - Click hysteresis, cooldowns, and cancellation
 - Vertical-only scrolling
 - Open-palm workspace swipes, direction, activation separation, and rearming

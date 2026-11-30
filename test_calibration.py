@@ -38,11 +38,12 @@ class Mouse:
         self.scrolls.append(("vertical", steps))
 
 
-def landmarks(index_distance, middle_distance):
+def landmarks(index_distance, middle_distance, ring_distance=0.8):
     points = [SimpleNamespace(x=0.0, y=0.0, z=0.0) for _ in range(21)]
     points[9] = SimpleNamespace(x=0.0, y=1.0, z=0.0)
     points[8] = SimpleNamespace(x=index_distance, y=0.0, z=0.0)
     points[12] = SimpleNamespace(x=0.0, y=middle_distance, z=0.0)
+    points[16] = SimpleNamespace(x=ring_distance, y=0.0, z=0.0)
     return points
 
 
@@ -154,7 +155,7 @@ class CalibrationTests(unittest.TestCase):
         clicks.update(True, None, landmarks(0.5, 0.5), 0)
         clicks.update(True, None, landmarks(0.5, 0.5), 0.09)
         clicks.update(True, None, landmarks(0.12, 0.5), 0.10)
-        self.assertEqual(clicks.update(True, None, landmarks(0.5, 0.5), 0.21), "left")
+        self.assertEqual(clicks.update(True, None, landmarks(0.12, 0.5), 0.21), "left")
         self.assertEqual(mouse.clicks, ["left"])
 
         scroll = ScrollController(mouse, dead_zone=0.01, sensitivity=100)

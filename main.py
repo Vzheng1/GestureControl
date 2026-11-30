@@ -207,15 +207,15 @@ def run_gesture_control() -> int:
                     status += " · Moving cursor"
                 elif scrolling.axis:
                     status += " · Vertical scroll"
-                elif clicks.right_click_progress:
-                    status += " · Hold for right-click"
+                elif clicks.click_progress:
+                    status += " · Hold pinch steady"
                 if activation.active and now < feedback_until:
                     status += f" · {click_feedback}"
                 if not hand_detected:
                     status = "INACTIVE · Show one hand"
                 elif activation.active and pose is None:
                     status = "ACTIVE · Gesture not recognized"
-                progress = max(activation.progress, clicks.right_click_progress)
+                progress = max(activation.progress, clicks.click_progress)
                 # Gesture detection and cursor dispatch must not wait for PIL
                 # resizing/Tk drawing.  Keep UI events responsive every loop,
                 # but render the small preview at a stable 15 FPS.
