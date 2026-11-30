@@ -50,6 +50,15 @@ class ClickTests(unittest.TestCase):
         self.assertEqual(self.update(0.21, ring=0.1), "right")
         self.assertEqual(self.mouse.clicks, ["right"])
 
+    def test_natural_hysteresis_transition_does_not_disarm_click(self):
+        self.arm()
+        self.update(0.10, index=0.36)
+        self.update(0.15, index=0.30)
+        self.update(0.20, index=0.20)
+        self.assertEqual(self.controller.pending_button, "left")
+        self.assertEqual(self.update(0.31, index=0.20), "left")
+        self.assertEqual(self.mouse.clicks, ["left"])
+
     def test_each_pinch_fires_only_once_until_release_and_rearm(self):
         self.arm()
         self.update(0.10, ring=0.1)

@@ -39,6 +39,7 @@ class ClickController:
         self.backend = backend
         self.close = close
         self.release = release
+        self.separation = (close + release) / 2
         self.reset()
 
     def reset(self):
@@ -64,6 +65,11 @@ class ClickController:
         """Compatibility alias for older preview code and integrations."""
         return self.click_progress
 
+    @property
+    def pending_button(self):
+        """Return the click pose currently being stabilized, if any."""
+        return self._pinch_button
+
     def update(self, active, pose, landmarks, now):
         distances = click_distances(landmarks)
         if not active or distances is None or not isfinite(now):
@@ -88,27 +94,47 @@ class ClickController:
             return None
 
         self._release_started = None
-        # The unused click finger and middle finger must remain visibly away
-        # from the thumb. This makes the two gestures mutually exclusive and
-        # rejects fists or ambiguous multi-finger contacts.
+        # The unused click finger and middle finger must be visibly separate,
+        # but need not reach the full release threshold.  This tolerates
+        # natural finger curl while keeping the two gestures exclusive.
         left_pinch = (
             index_distance <= self.close
-            and middle_distance >= self.release
-            and ring_distance >= self.release
+            and middle_distance >= self.separation
+            and ring_distance >= self.separation
         )
         right_pinch = (
             ring_distance <= self.close
-            and index_distance >= self.release
-            and middle_distance >= self.release
+            and index_distance >= self.separation
+            and middle_distance >= self.separation
         )
         button = "left" if left_pinch else "right" if right_pinch else None
 
         if button is None:
-            self._pinch_started = None
-            self._pinch_button = None
-            self._fired = False
-            self._armed = False
-            return None
+            left_transition = (
+                index_distance < self.release
+                and middle_distance >= self.separation
+                and ring_distance >= self.separation
+            )
+            right_transition = (
+                ring_distance < self.release
+                and index_distance >= self.separation
+                and middle_distance >= self.separation
+            )
+            # A fingertip naturally passes through the hysteresis band between
+            # release and close. Waiting here preserves the armed state instead
+            # of cancelling every real pinch before it reaches the thumb.
+            if self._pinch_button == "left" and left_transition:
+                button = "left"
+            elif self._pinch_button == "right" and right_transition:
+                button = "right"
+            elif left_transition or right_transition:
+                return None
+            else:
+                self._pinch_started = None
+                self._pinch_button = None
+                self._fired = False
+                self._armed = False
+                return None
         if not self._armed:
             return None
         if self._pinch_button != button:

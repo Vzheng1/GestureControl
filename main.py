@@ -203,7 +203,9 @@ def run_gesture_control() -> int:
                         else f"workspace_{swiped}" if swiped else "idle")
                 log.changed("mode", mode)
                 status = "ACTIVE" if activation.active else "INACTIVE · Hold open palm 1 sec"
-                if moving:
+                if clicks.pending_button:
+                    status += f" · {clicks.pending_button.capitalize()}-click pinch"
+                elif moving:
                     status += " · Moving cursor"
                 elif scrolling.axis:
                     status += " · Vertical scroll"
@@ -213,9 +215,16 @@ def run_gesture_control() -> int:
                     status += f" · {click_feedback}"
                 if not hand_detected:
                     status = "INACTIVE · Show one hand"
-                elif activation.active and pose is None:
-                    status = "ACTIVE · Gesture not recognized"
+                elif (activation.active and pose is None
+                      and not clicks.pending_button and now >= feedback_until):
+                    status = "ACTIVE · Hand tracked"
                 progress = max(activation.progress, clicks.click_progress)
+                display_pose = (
+                    f"{clicks.pending_button}_click_pinch"
+                    if clicks.pending_button else
+                    pose if pose is not None else
+                    "hand_tracked" if hand_detected else None
+                )
                 # Gesture detection and cursor dispatch must not wait for PIL
                 # resizing/Tk drawing.  Keep UI events responsive every loop,
                 # but render the small preview at a stable 15 FPS.
@@ -225,7 +234,7 @@ def run_gesture_control() -> int:
                         frame,
                         status=status,
                         active=activation.active,
-                        pose=pose,
+                        pose=display_pose,
                         progress=progress,
                     )
                     next_preview_at = now + 1 / 15
