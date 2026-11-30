@@ -79,71 +79,19 @@ source .venv/bin/activate
 python main.py
 ```
 
-The home screen explains the project and lists all five supported gestures. It
-has two main choices:
+The home screen explains the project, lists all five supported gestures, and
+offers **Start gesture control** or **Quit**. Start is immediately available;
+there is no calibration step or first-time setup gate.
 
-- **Calibrate** opens the guided setup process.
-- **Start gesture control** opens the floating camera preview and enables the
-  gesture controls.
+GestureControl uses tolerant built-in cursor, pinch, and scrolling thresholds
+so gestures do not have to reproduce narrowly recorded poses. Pose stabilization,
+pinch hysteresis, and action cooldowns still reduce accidental activations. Any
+`calibration.json` left by an older version is ignored and does not need to be
+deleted.
 
-On a device without a valid `calibration.json`, **Start gesture control** is
-disabled. The home screen recommends calibration, and the user must complete
-it successfully before control can begin. This prevents the application from
-using generic thresholds that may not match the user's hand or camera setup.
-Calibration files created for the former three-finger workspace gesture are
-treated as outdated, so this version requires one new eight-step calibration.
-
-Only `python main.py` is needed for normal use. The legacy
-`python main.py --calibrate` option remains available for directly opening the
-calibration wizard.
-
-## User calibration
-
-Calibration opens a dedicated, resizable wizard rather than the compact
-picture-in-picture preview. The camera image remains unobstructed; the current
-step, instructions, capture button, and progress bar appear in a separate panel
-underneath the video. Hand landmarks remain visible so the user can confirm
-that their hand is being tracked. Each step also includes a programmatically
-drawn pose diagram showing the expected hand position; no generated images are
-used.
-
-The wizard guides the user through eight stages:
-
-1. Point at a comfortable top-left position.
-2. Point at a comfortable bottom-right position.
-3. Hold a relaxed open hand.
-4. Hold a thumb–index pinch while keeping the middle finger away.
-5. Perform a quick pinch and release to verify normal clicking.
-6. Hold the pinch for 0.7 seconds to verify right-clicking.
-7. Show two fingers and move vertically to verify scrolling.
-8. Show an open palm and move horizontally to verify workspace switching.
-
-Select **Capture this pose** or press Space to collect the static calibration
-samples. The final four stages actively check the timing or direction of each
-gesture and advance only after it is recognized. The capture button remains
-disabled until the required starting pose is visible. An eight-step tracker,
-progress indicator, and hand-status message show progress. **Back** repeats an
-earlier stage, and the review screen allows the last check to be repeated before
-**Save calibration** replaces existing settings. **Back to menu**, Esc, Q, or
-closing the window asks for confirmation before ending calibration.
-
-If the collected positions or pinch distances fail validation, the wizard stays
-open and explains the problem. **Try calibration again** restarts at the first
-step without requiring another terminal command. Existing settings are not
-replaced by a failed or cancelled attempt. Medians reduce landmark jitter.
-Pinch distances are normalized by palm length, and separate close/release
-thresholds provide hysteresis.
-
-After a successful save, **Return to menu** closes calibration and restores the
-home screen. The Start button is then enabled.
-
-The interface was inspected using Nielsen's usability heuristics. Findings,
-severity ratings, and the resulting design changes are documented in
+The interface changes were reviewed using Nielsen's usability heuristics.
+Findings and the resulting decision to remove calibration are documented in
 [`HEURISTIC_EVALUATION.md`](HEURISTIC_EVALUATION.md).
-
-Successful calibration creates local `calibration.json`. The file is excluded
-from Git because it is specific to the user and physical setup. Missing,
-incomplete, malformed, or unsafe settings keep the Start button disabled.
 
 ## Gesture control session
 
@@ -190,8 +138,8 @@ the required activation step is visible without opening this README.
 
 ### Cursor movement
 
-Extend only the index finger. The calibrated camera region maps to the primary
-display with time-based smoothing. Other poses pause movement. The runtime uses
+Extend only the index finger. A forgiving built-in camera region maps to the
+primary display with time-based smoothing. Other poses pause movement. The runtime uses
 a low-latency filter and bridges very short landmark dropouts so normal tracking
 jitter does not repeatedly stop and restart the pointer.
 
@@ -249,10 +197,8 @@ Tests cover:
 - Click hysteresis, cooldowns, and cancellation
 - Vertical-only scrolling
 - Open-palm workspace swipes, direction, activation separation, and rearming
-- Calibration derivation, persistence, validation, and controller settings
-- Calibration step content and expected-pose requirements
-- Saved-calibration gating for the launcher
-- Launcher gesture content and calibration illustration coverage
+- Built-in controller defaults and threshold validation
+- Launcher gesture content and calibration-free startup
 - Event logging and logging failure isolation
 
 Camera quality, macOS permissions, and real operating-system behavior require
@@ -291,8 +237,8 @@ behaviors for joining every Space and other applications' full-screen Spaces.
 
 ## Planned evaluation
 
-The primary evaluation is a task-based heuristic inspection of calibration and
-normal operation. Reviewers complete cursor, click, right-click, scroll, and
+The primary evaluation is a task-based heuristic inspection of setup and normal
+operation. Reviewers complete cursor, click, right-click, scroll, and
 workspace-switch tasks; identify violations of visibility, user control,
 consistency, recognition, error prevention, and recovery; and assign each issue
 a 0–4 severity rating. A short think-aloud pilot can supplement the inspection,
@@ -300,9 +246,8 @@ but should not be presented as statistically significant user-study evidence.
 
 ## Current status
 
-The reduced five-function gesture set, single-entry home screen, first-time
-calibration gate, eight-step gesture-verification wizard, confirmation
-dialogs, resizable floating preview, collapsible gesture guide, local event
-logging, low-latency preview processing, stabilized pose recognition, and 50
-unit tests are implemented. Live MacBook verification, pilot
-heuristic inspection, and the final research report remain.
+The reduced five-function gesture set, calibration-free home screen, tolerant
+built-in thresholds, confirmation dialogs, resizable floating preview,
+collapsible gesture guide, local event logging, low-latency preview processing,
+and stabilized pose recognition are implemented. Live MacBook verification,
+pilot heuristic inspection, and the final research report remain.

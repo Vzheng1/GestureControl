@@ -1,12 +1,7 @@
-"""Single-entry launcher and gesture-control runtime.
-
-The launcher requires device-specific calibration before enabling gesture
-control and returns after calibration or a live control session ends.
-"""
+"""Single-entry launcher and gesture-control runtime."""
 
 from __future__ import annotations
 
-import argparse
 import sys
 import time
 from pathlib import Path
@@ -20,13 +15,12 @@ from clicks import ClickController
 from scrolling import ScrollController
 from workspace_swipe import WorkspaceSwipeController
 from event_log import EventLog, LoggedMouse
-from calibration import CalibrationSettings, calibration_is_valid, run_guided_calibration
+from calibration import CalibrationSettings
 from launcher_window import show_launcher
 from preview_window import FloatingPreview
 
 
 MODEL_PATH = Path(__file__).resolve().with_name("hand_landmarker.task")
-CALIBRATION_PATH = Path(__file__).resolve().with_name("calibration.json")
 
 
 def open_camera() -> cv2.VideoCapture:
@@ -40,18 +34,12 @@ def open_camera() -> cv2.VideoCapture:
     return camera
 
 
-def parse_args(argv=None):
-    parser = argparse.ArgumentParser(description="Webcam gesture control for macOS")
-    parser.add_argument(
-        "--calibrate", action="store_true",
-        help="run guided per-user calibration and save calibration.json",
-    )
-    return parser.parse_args(argv)
-
-
 def run_gesture_control() -> int:
     """Run one gesture-control session, then return to the launcher."""
-    settings = CalibrationSettings.load(CALIBRATION_PATH)
+    # Use deliberately tolerant built-in values for every session.  Saved
+    # calibration files from older versions are ignored because they can make
+    # pose and pinch thresholds too specific for natural movement.
+    settings = CalibrationSettings()
     try:
         import pyautogui
     except ImportError:
@@ -63,9 +51,7 @@ def run_gesture_control() -> int:
         pyautogui,
         bounds=(settings.cursor_left, settings.cursor_top,
                 settings.cursor_right, settings.cursor_bottom),
-        # Older calibration files stored a slower 80 ms filter.  Cap it so
-        # existing users receive the responsive runtime without recalibrating.
-        smoothing_seconds=min(settings.smoothing_seconds, 0.05),
+        smoothing_seconds=settings.smoothing_seconds,
     )
     clicks = ClickController(
         pyautogui, close=settings.pinch_close, release=settings.pinch_release
@@ -273,29 +259,20 @@ def run_gesture_control() -> int:
 
 def main(argv=None) -> int:
     """Open the single-entry launcher and coordinate application modes."""
-    args = parse_args(argv)
     if not MODEL_PATH.is_file():
         print("Missing hand_landmarker.task. Follow the model download step in README.md.", file=sys.stderr)
         return 1
 
-    if args.calibrate:
-        run_guided_calibration(MODEL_PATH, CALIBRATION_PATH)
-
     while True:
         try:
-            choice = show_launcher(calibration_is_valid(CALIBRATION_PATH))
+            choice = show_launcher()
         except RuntimeError as error:
             print(str(error), file=sys.stderr)
             return 1
 
         if choice == "exit":
             return 0
-        if choice == "calibrate":
-            run_guided_calibration(MODEL_PATH, CALIBRATION_PATH)
-            continue
         if choice == "start":
-            if not calibration_is_valid(CALIBRATION_PATH):
-                continue
             run_gesture_control()
 
 

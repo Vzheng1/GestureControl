@@ -1,8 +1,18 @@
-# Calibration Interface Heuristic Evaluation
+# Setup Interface Heuristic Evaluation
 
-This inspection evaluates the calibration wizard against Nielsen's usability
-heuristics. Severity uses a 0–4 scale: 0 is not a problem, 1 is cosmetic, 2 is
-minor, 3 is major, and 4 is a usability catastrophe.
+This inspection evaluates the setup flow against Nielsen's usability heuristics.
+Severity uses a 0–4 scale: 0 is not a problem, 1 is cosmetic, 2 is minor, 3 is
+major, and 4 is a usability catastrophe.
+
+The most important later finding was that calibration itself imposed an
+unnecessary precision burden: users had to reproduce narrowly captured poses,
+and a failed check blocked access to the application. This was rated severity 3
+for flexibility and efficiency of use. The final design removes the calibration
+option and start gate, uses tolerant built-in thresholds, and ignores old saved
+calibration values.
+
+The table below retains earlier findings as design history; calibration-specific
+improvements were superseded by removing that workflow from the application.
 
 | Heuristic | Observed issue | Severity | Implemented improvement |
 | --- | --- | ---: | --- |
@@ -14,7 +24,7 @@ minor, 3 is major, and 4 is a usability catastrophe.
 | Match with the real world | Generic “show one hand” feedback did not explain why a detected pose was rejected. | 2 | Feedback now names the needed correction, such as extending only the index finger. |
 | Help users recover from errors | A poor capture could only be corrected by cancelling and restarting the entire wizard. | 3 | Users can return to earlier steps or redo the final step without losing all progress. |
 | Help users recover from errors | A failed final validation closed the workflow and required another terminal command. | 3 | Failure now remains in the wizard with an explanation and a Try calibration again action that restarts at step 1. |
-| Error prevention | Gesture control could start with missing or invalid device-specific calibration. | 3 | The single-entry launcher disables Start gesture control until a complete valid calibration is saved. |
+| Flexibility and efficiency of use | Mandatory calibration required gestures to be more exact than normal use and delayed access to the application. | 3 | Removed calibration and its start gate; Start is always available with tolerant built-in defaults. |
 | User control and freedom | Closing calibration or the live preview immediately ended the current activity. | 3 | Back-to-menu and window-close actions now ask for confirmation before discarding progress or deactivating control. |
 | Recognition rather than recall | Text described the expected calibration poses, but users had no visual reference. | 2 | Added custom programmatic pose diagrams for every step, review, success, and failure state. |
 | Aesthetic and minimalist design | The maximized layout separated related actions across a very wide panel and left substantial unused space. | 2 | Related actions are grouped together, copy is shortened, and status information is organized into a compact hierarchy. |

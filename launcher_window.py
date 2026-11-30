@@ -1,4 +1,4 @@
-"""Single-entry home screen for calibration and gesture control."""
+"""Single-entry home screen for gesture control."""
 
 from __future__ import annotations
 
@@ -16,11 +16,10 @@ GESTURE_SUMMARY = (
 
 
 class LauncherWindow:
-    """Home screen that gates gesture control on successful calibration."""
+    """Home screen for starting gesture control with built-in defaults."""
 
-    def __init__(self, calibrated: bool) -> None:
+    def __init__(self) -> None:
         self.choice = "exit"
-        self.calibrated = calibrated
         try:
             self.root = tk.Tk()
         except tk.TclError as error:
@@ -47,15 +46,9 @@ class LauncherWindow:
         content = tk.Frame(self.root, background="#F9FAFB", padx=28, pady=22)
         content.pack(fill=tk.BOTH, expand=True, padx=24, pady=(0, 24))
 
-        status_color = "#047857" if calibrated else "#B45309"
-        status_bg = "#D1FAE5" if calibrated else "#FEF3C7"
-        status_text = (
-            "✓ Calibration is ready on this device."
-            if calibrated else
-            "Calibration required: complete setup before starting gesture control."
-        )
         tk.Label(
-            content, text=status_text, background=status_bg, foreground=status_color,
+            content, text="✓ Ready — no calibration required.",
+            background="#D1FAE5", foreground="#047857",
             font=("Helvetica Neue", 11, "bold"), anchor="w", padx=12, pady=9,
         ).pack(fill=tk.X)
 
@@ -95,15 +88,9 @@ class LauncherWindow:
             foreground="#111827", activeforeground="#111827",
             disabledforeground="#9CA3AF", highlightbackground="#4F46E5",
             font=("Helvetica Neue", 11, "bold"),
-            state=tk.NORMAL if calibrated else tk.DISABLED,
+            state=tk.NORMAL,
         )
         self.start_button.pack(side=tk.RIGHT)
-        tk.Button(
-            actions, text="Calibrate", command=lambda: self._select("calibrate"),
-            padx=18, pady=9, relief=tk.RAISED, background="#F3F4F6",
-            activebackground="#E5E7EB", foreground="#111827",
-            font=("Helvetica Neue", 11, "bold"),
-        ).pack(side=tk.RIGHT, padx=(0, 8))
         tk.Button(
             actions, text="Quit", command=self._confirm_exit, padx=14, pady=9,
             relief=tk.FLAT, background="#F9FAFB", activebackground="#E5E7EB",
@@ -117,8 +104,6 @@ class LauncherWindow:
         self.root.geometry(f"{width}x{height}+{x}+{y}")
 
     def _select(self, choice: str) -> None:
-        if choice == "start" and not self.calibrated:
-            return
         self.choice = choice
         self.root.destroy()
 
@@ -134,5 +119,5 @@ class LauncherWindow:
         return self.choice
 
 
-def show_launcher(calibrated: bool) -> str:
-    return LauncherWindow(calibrated).run()
+def show_launcher() -> str:
+    return LauncherWindow().run()
