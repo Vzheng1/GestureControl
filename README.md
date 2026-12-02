@@ -34,6 +34,97 @@ applications. It does not select individual application windows.
 
 No paid API, server, cloud service, or external camera is required.
 
+## System design
+
+GestureControl separates camera tracking, gesture interpretation, operating-system
+actions, and interface feedback so that each part can be changed and tested
+independently.
+
+```mermaid
+flowchart TD
+    A[MacBook camera] --> B[OpenCV frame capture]
+    B --> C[MediaPipe Hand Landmarker]
+    C --> D[Pose stabilization and activation]
+    D --> E{Active gesture mode}
+    E --> F[Cursor controller]
+    E --> G[Click controller]
+    E --> H[Scroll controller]
+    E --> I[Workspace swipe controller]
+    F --> J[Logged PyAutoGUI backend]
+    G --> J
+    H --> J
+    I --> J
+    J --> K[macOS input events]
+    J --> L[Local JSONL event log]
+    C --> M[Floating preview]
+    D --> M
+```
+
+The application has two interface states:
+
+1. `launcher_window.py` displays the home screen and starts or quits the
+   application.
+2. `main.py` opens the camera and floating preview, runs gesture recognition,
+   and returns to the launcher when the session ends.
+
+During a gesture-control session, each camera frame follows this path:
+
+1. OpenCV reads and mirrors a 640×360 camera frame. Buffering is limited so an
+   older frame does not delay the current gesture.
+2. MediaPipe detects one hand and returns image landmarks for screen movement
+   plus world landmarks for pose and pinch measurements.
+3. `activation.py` classifies the hand pose, bridges very short recognition
+   gaps, and decides whether control is active.
+4. `main.py` sends the current landmarks, pose, and timestamp to the independent
+   cursor, click, scroll, and workspace controllers.
+5. A controller emits an action only when its pose, timing, direction, release,
+   and cooldown rules are satisfied.
+6. `LoggedMouse` sends the action through PyAutoGUI and records the dispatched
+   event without saving the camera image.
+7. `preview_window.py` displays the latest frame and recognition state at up to
+   15 FPS. Gesture processing continues on every camera loop and does not wait
+   for a preview redraw.
+
+### Intent and error prevention
+
+The controllers are deliberately stateful rather than simple pose-to-command
+mappings. An open palm must be held before the system becomes active. Losing
+tracking immediately deactivates control, and the activation palm must be
+released before it can begin a workspace swipe. Clicks use separate close and
+release distances, a stable-release period, and a cooldown. Scroll and workspace
+gestures require movement primarily along the intended axis. These layers reduce
+incidental activation and repeated commands without requiring calibration.
+
+The floating preview is part of the interaction architecture rather than a
+separate debug display. It communicates whether tracking and control are active,
+which pose is recognized, and whether a timed action is in progress. On macOS,
+the optional Cocoa integration keeps the preview above other applications and
+attached to all Spaces, including full-screen Spaces.
+
+## Code structure
+
+| File | Responsibility |
+| --- | --- |
+| `main.py` | Application entry point and runtime coordinator. Opens the camera, creates MediaPipe and controller objects, processes frames, routes gestures, updates feedback, and returns to the launcher. |
+| `launcher_window.py` | Calibration-free home screen containing the gesture summary and Start/Quit actions. |
+| `preview_window.py` | Resizable picture-in-picture camera preview, status feedback, collapsible help, confirmation flow, and macOS all-Spaces integration. |
+| `activation.py` | Hand-pose classification, short-gap pose stabilization, and timed open-palm activation/fist deactivation. |
+| `cursor.py` | Maps the index fingertip from camera coordinates to screen coordinates and applies time-based smoothing. |
+| `clicks.py` | Measures normalized thumb–index pinch distance and distinguishes a released short pinch from a held right-click pinch. |
+| `scrolling.py` | Recognizes two-finger vertical movement, rejects jitter and diagonal movement, and converts displacement into scroll steps. |
+| `workspace_swipe.py` | Recognizes one open-palm horizontal swipe, reverses the mirrored camera direction, and rearms only after release. |
+| `event_log.py` | Writes local JSONL session events and wraps PyAutoGUI so successful commands can be logged without recording video. |
+| `pose_drawings.py` | Programmatic hand-pose illustrations retained for the older calibration interface. It is not used by the current runtime. |
+| `calibration.py` | Legacy calibration settings and gesture-verification logic. `main.py` uses its validated default values but does not load saved user calibration. |
+| `calibration_window.py` | Legacy guided-calibration interface retained for design history and regression tests; it is not opened by the current launcher. |
+| `test_*.py` | Unit tests for pose and activation logic, controllers, interfaces, logging, default settings, and retained calibration behavior. |
+| `requirements.txt` | Pinned Python dependencies for camera tracking, automation, image display, and the macOS floating-window integration. |
+
+The controller modules accept an injected backend instead of importing
+PyAutoGUI directly. The live application supplies `LoggedMouse`, while tests can
+supply a fake backend and verify generated actions without moving the real
+pointer. This keeps recognition rules independent from macOS side effects.
+
 ## Setup
 
 Python 3.13 is supported by the pinned MediaPipe version.
@@ -249,5 +340,6 @@ but should not be presented as statistically significant user-study evidence.
 The reduced five-function gesture set, calibration-free home screen, tolerant
 built-in thresholds, confirmation dialogs, resizable floating preview,
 collapsible gesture guide, local event logging, low-latency preview processing,
-and stabilized pose recognition are implemented. Live MacBook verification,
-pilot heuristic inspection, and the final research report remain.
+and stabilized pose recognition are implemented. The heuristic evaluation and
+final research report are complete; a small formative pilot can still supplement
+the evaluation.
